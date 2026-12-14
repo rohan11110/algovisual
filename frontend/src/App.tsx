@@ -1,0 +1,387 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { ApiError, runAndWait } from './api';
+import { CodeEditor, type Marks } from './components/CodeEditor';
+import { Controls, SPEEDS } from './components/Controls';
+import { StatusBanner } from './components/StatusBanner';
+import { Visualizer } from './components/Visualizer';
+import { buildProgram, defaultInput, detect, harnessKey, InputError, signature, unsupported } from './leetcode/harness';
+import { SAMPLES } from './samples';
+import { useAuth } from './site/auth';
+import { tracker } from './site/client';
+import { ProblemBar } from './site/tracker/ProblemBar';
+import type { ProblemDetail } from './site/types';
+import { buildSteps, shortMethod, stateAt } from './trace/replay';
+import type { RunResult, RunStatus } from './trace/types';
+
+type Mode = 'edit' | 'running' | 'view';
+
+const DEFAULT_SAMPLE = SAMPLES.find((s) => s.name === 'BstInsert') ?? SAMPLES[0];
+const MAX_SOURCE = 50 * 1024;
+
+const END_NOTES: Partial<Record<RunStatus, string>> = {
+  completed: 'Program finished.',
+  runtime_error: 'Program stopped with an uncaught exception.',
+  timeout: 'Program stopped: time limit reached.',
+  limit_exceeded: 'Program stopped: limit reached.',
+};
+
+export default function App() {
+  const [sampleName, setSampleName] = useState(DEFAULT_SAMPLE?.name ?? '');
+  const [code, setCode] = useState(DEFAULT_SAMPLE?.code ?? 'public class Main {\n  public static void main(String[] args) {\n  }\n}\n');
+  const [stdin, setStdin] = useState(DEFAULT_SAMPLE?.stdin ?? '');
+  const [mode, setMode] = useState<Mode>('edit');
+  const [runStatus, setRunStatus] = useState<RunStatus | null>(null);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+  // What ran: the code, plus the driver added for code without a main method.
+  const [viewSource, setViewSource] = useState<string | null>(null);
+  const [inputs, setInputs] = useState<{ key: string; text: string }>(() => {
+    const h = detect(DEFAULT_SAMPLE?.code ?? '');
+    return { key: harnessKey(h), text: DEFAULT_SAMPLE?.input ?? defaultInput(h) };
+  });
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(SPEEDS[1].ms);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // /visualize?problem=<slug>: a problem from the question tracker, with the user's saved solution.
+  const [params, setParams] = useSearchParams();
+  const slug = params.get('problem');
+  const { user } = useAuth();
+  const authKnown = user !== undefined;
+  const username = user?.username ?? null;
+  const [problem, setProblem] = useState<ProblemDetail | null>(null);
+  const [problemError, setProblemError] = useState<string | null>(null);
+  const [savedCode, setSavedCode] = useState<string | null>(null);
+  const [solved, setSolved] = useState(false);
+
+  useEffect(() => {
+    if (!slug) {
+      setProblem(null);
+      setProblemError(null);
+      return;
+    }
+    if (!authKnown) return;
+    let live = true;
+    (async () => {
+      try {
+        const [p, mine] = await Promise.all([tracker.problem(slug), username ? tracker.progressOf(slug) : null]);
+        if (!live) return;
+        const start = mine?.code ?? p.template;
+        abortRef.current?.abort();
+        setProblem(p);
+        setProblemError(null);
+        setSavedCode(mine?.code ?? null);
+        setSolved(!!mine?.solved);
+        setSampleName('');
+        setCode(start);
+        setInputs({ key: harnessKey(detect(start)), text: p.exampleInput });
+        setResult(null);
+        setApiError(null);
+        setViewSource(null);
+        setPlaying(false);
+        setMode('edit');
+      } catch (e) {
+        if (live) setProblemError(e instanceof ApiError ? e.message : String(e));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [slug, authKnown, username]);
+
+  // Code without main (a LeetCode answer) is called with the input typed below the editor.
+  const harness = useMemo(() => detect(code), [code]);
+  const needsInput = harness.kind === 'method' || harness.kind === 'design';
+  const inputKey = harnessKey(harness);
+  const inputText = inputs.key === inputKey ? inputs.text : defaultInput(harness);
+  const cannotBuild = useMemo(() => unsupported(harness), [harness]);
+
+  useEffect(() => {
+    document.title = problem ? `${problem.title} · Visualizer · AlgoTrack` : 'Visualizer · AlgoTrack';
+  }, [problem]);
+
+  const events = useMemo(() => result?.events ?? [], [result]);
+  const steps = useMemo(() => buildSteps(events), [events]);
+  const current = useMemo(() => stateAt(events, steps, step), [events, steps, step]);
+
+  useEffect(() => {
+    if (!playing) return;
+    if (step >= steps.length - 1) {
+      setPlaying(false);
+      return;
+    }
+    const t = setTimeout(() => setStep((s) => s + 1), speed);
+    return () => clearTimeout(t);
+  }, [playing, step, steps.length, speed]);
+
+  const marks = useMemo<Marks>(() => {
+    if (mode === 'view') {
+      return { next: steps[step]?.line ?? null, prev: step > 0 ? steps[step - 1].line : null, errors: [] };
+    }
+    if (result?.status === 'compile_error' && submitted === code) {
+      return { next: null, prev: null, errors: result.compileErrors.map((e) => e.line) };
+    }
+    return { next: null, prev: null, errors: [] };
+  }, [mode, steps, step, result, submitted, code]);
+
+  const pickSample = (name: string) => {
+    const s = SAMPLES.find((x) => x.name === name);
+    if (!s) return;
+    if (slug) setParams({}, { replace: true });
+    setSampleName(name);
+    setCode(s.code);
+    setStdin(s.stdin);
+    if (s.input !== undefined) setInputs({ key: harnessKey(detect(s.code)), text: s.input });
+    setResult(null);
+    setApiError(null);
+    setMode('edit');
+    setPlaying(false);
+  };
+
+  const run = async () => {
+    let source = code;
+    let startLine = 0;
+    if (needsInput) {
+      try {
+        ({ source, startLine } = buildProgram(code, harness, inputText));
+      } catch (e) {
+        if (!(e instanceof InputError)) throw e;
+        setResult(null);
+        setApiError(`Input: ${e.message}`);
+        return;
+      }
+    }
+    if (new TextEncoder().encode(source).length > MAX_SOURCE) {
+      setApiError('The program is larger than 50 KB.');
+      return;
+    }
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setMode('running');
+    setApiError(null);
+    setResult(null);
+    setRunStatus('queued');
+    setSubmitted(code);
+    setViewSource(source);
+    try {
+      const view = await runAndWait(source, needsInput ? '' : stdin, setRunStatus, ac.signal);
+      const r = view.result;
+      if (!r) throw new ApiError(0, 'internal_error', 'The run finished without a result.');
+      setResult(r);
+      // Start on the driver's call into the user's code, after the inputs are built.
+      setStep(startLine ? Math.max(0, buildSteps(r.events).findIndex((s) => s.line === startLine)) : 0);
+      setPlaying(false);
+      setMode(r.status === 'compile_error' || r.status === 'internal_error' || r.events.length === 0 ? 'edit' : 'view');
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      setApiError(e instanceof ApiError ? e.message : `Could not reach the backend: ${(e as Error).message}`);
+      setMode('edit');
+    } finally {
+      if (abortRef.current === ac) abortRef.current = null;
+      setRunStatus(null);
+    }
+  };
+
+  const cancel = () => {
+    abortRef.current?.abort();
+    setMode('edit');
+  };
+
+  const edit = () => {
+    setPlaying(false);
+    setMode('edit');
+  };
+
+  const stepInfo = steps[step];
+  const atEnd = steps.length > 0 && step === steps.length - 1 && stepInfo?.line === null;
+  const groups = [...new Set(SAMPLES.map((s) => s.group))];
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>Java Visualizer</h1>
+        <label className="sample-pick">
+          <span>Example</span>
+          <select value={sampleName} onChange={(e) => pickSample(e.target.value)} disabled={mode === 'running'}>
+            {sampleName === '' ? <option value="">Your code</option> : null}
+            {groups.map((g) => (
+              <optgroup key={g} label={g}>
+                {SAMPLES.filter((s) => s.group === g).map((s) => (
+                  <option key={s.name} value={s.name}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <div className="spacer" />
+        {mode === 'view' ? (
+          <button onClick={edit}>✎ Edit code</button>
+        ) : mode === 'running' ? (
+          <>
+            <span className="running">{runStatus === 'running' ? 'Running…' : 'Waiting in queue…'}</span>
+            <button onClick={cancel}>Cancel</button>
+          </>
+        ) : (
+          <button className="primary" onClick={run} disabled={code.trim() === ''}>
+            Visualize execution
+          </button>
+        )}
+      </header>
+
+      {problemError ? <div className="banner error problem-error">Could not open that problem: {problemError}</div> : null}
+      {problem ? (
+        <ProblemBar
+          problem={problem}
+          code={code}
+          savedCode={savedCode}
+          onSaved={setSavedCode}
+          solved={solved}
+          onSolved={setSolved}
+          signedIn={!!user}
+        />
+      ) : null}
+
+      <main className="layout">
+        <section className="left">
+          <div className="editor-wrap">
+            <CodeEditor
+              value={mode === 'view' && viewSource !== null ? viewSource : code}
+              onChange={(v) => {
+                setCode(v);
+                if (sampleName && v !== SAMPLES.find((s) => s.name === sampleName)?.code) setSampleName('');
+              }}
+              editable={mode === 'edit'}
+              marks={marks}
+            />
+          </div>
+
+          {mode === 'view' ? (
+            <>
+              <div className="legend">
+                <span>
+                  <span className="step-arrow prev">➜</span> line that just ran
+                </span>
+                <span>
+                  <span className="step-arrow next">➜</span> next line to run
+                </span>
+              </div>
+              <Controls
+                step={step}
+                count={steps.length}
+                onStep={setStep}
+                playing={playing}
+                onPlaying={setPlaying}
+                speed={speed}
+                onSpeed={setSpeed}
+              />
+              <div className="notes">
+                {atEnd ? <div className="note end">{END_NOTES[result?.status ?? 'completed'] ?? 'Program finished.'}</div> : null}
+                {!atEnd && stepInfo?.method ? <div className="note where">In {shortMethod(stepInfo.method)}</div> : null}
+                {current.changes.notes.map((n, i) => (
+                  <div key={i} className="note">
+                    {n}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : needsInput ? (
+            <div className="method-input">
+              <div className="method-input-head">
+                <span className="col-title">Input</span>
+                <code>{signature(harness)}</code>
+                <span className="spacer" />
+                <button
+                  className="link"
+                  onClick={() => setInputs({ key: inputKey, text: problem?.exampleInput ?? defaultInput(harness) })}
+                  disabled={mode !== 'edit'}
+                >
+                  Example input
+                </button>
+              </div>
+              <textarea
+                value={inputText}
+                onChange={(e) => setInputs({ key: inputKey, text: e.target.value })}
+                rows={Math.min(8, Math.max(2, inputText.split('\n').length))}
+                spellCheck={false}
+                disabled={mode !== 'edit'}
+              />
+              <div className="hint">
+                {harness.kind === 'design'
+                  ? 'Two lines, as on LeetCode: the calls, then their arguments.'
+                  : 'One value per line, as on LeetCode, or paste the example: nums = [2,7,11,15], target = 9.'}{' '}
+                No main method needed: one is added that calls your code with this input.
+              </div>
+              {cannotBuild.length > 0 ? (
+                <div className="hint warn">
+                  {cannotBuild.join(', ')} can't be built from text. Add your own main method for this problem.
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <details className="stdin" open={stdin !== ''}>
+              <summary>Program input (stdin)</summary>
+              <textarea
+                value={stdin}
+                onChange={(e) => setStdin(e.target.value)}
+                placeholder="Text the program reads from System.in"
+                rows={3}
+                disabled={mode !== 'edit'}
+              />
+            </details>
+          )}
+
+          <div className="output">
+            <div className="col-title">Output</div>
+            <pre>{mode === 'view' ? current.state.output : (result?.stdout ?? '')}</pre>
+            {result && result.stderr && (mode !== 'view' || atEnd) ? <pre className="stderr">{result.stderr}</pre> : null}
+          </div>
+        </section>
+
+        <section className="right">
+          {apiError ? <div className="banner error">{apiError}</div> : null}
+          {result ? <StatusBanner result={result} /> : null}
+          {mode === 'view' && result ? (
+            <Visualizer state={current.state} changes={current.changes} />
+          ) : (
+            <div className="placeholder">
+              {mode === 'running' ? (
+                <p>Compiling and tracing your program…</p>
+              ) : problem && code === problem.template ? (
+                <>
+                  <p>
+                    This is LeetCode's empty starter code for <b>{problem.title}</b>. Write your solution on the left,
+                    then press <b>Visualize execution</b> to step through it with the example input.
+                  </p>
+                  <p className="muted">
+                    Read the problem on{' '}
+                    <a href={problem.url} target="_blank" rel="noopener noreferrer">
+                      LeetCode
+                    </a>
+                    . Save your code to the tracker to come back to it later.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Write a Java program on the left, paste a LeetCode solution (no main method needed), or pick an
+                    example, then press <b>Visualize execution</b>.
+                  </p>
+                  <p className="muted">
+                    You can then step through it line by line and watch the call stack, the objects on the heap and the
+                    references between them change.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

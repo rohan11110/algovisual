@@ -1,0 +1,5 @@
+{
+  "stdout": "2\n",
+  "status": "runtime_error",
+  "errorType": "java.lang.ArrayIndexOutOfBoundsException"
+}

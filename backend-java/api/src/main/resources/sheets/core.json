@@ -1,0 +1,1801 @@
+{
+ "id": "core",
+ "title": "Core Patterns",
+ "description": "The patterns behind most interview problems, easiest first within each section. Work through a section, then revisit the problems you starred.",
+ "sections": [
+  {
+   "title": "Arrays & Hashing",
+   "problems": [
+    {
+     "slug": "two-sum",
+     "number": 1,
+     "title": "Two Sum",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Hash Table"
+     ],
+     "template": "class Solution {\n    public int[] twoSum(int[] nums, int target) {\n        \n    }\n}",
+     "exampleInput": "[2,7,11,15]\n9"
+    },
+    {
+     "slug": "contains-duplicate",
+     "number": 217,
+     "title": "Contains Duplicate",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Sorting"
+     ],
+     "template": "class Solution {\n    public boolean containsDuplicate(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,1]"
+    },
+    {
+     "slug": "valid-anagram",
+     "number": 242,
+     "title": "Valid Anagram",
+     "difficulty": "Easy",
+     "topics": [
+      "Hash Table",
+      "String",
+      "Sorting"
+     ],
+     "template": "class Solution {\n    public boolean isAnagram(String s, String t) {\n        \n    }\n}",
+     "exampleInput": "\"anagram\"\n\"nagaram\""
+    },
+    {
+     "slug": "majority-element",
+     "number": 169,
+     "title": "Majority Element",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Divide and Conquer",
+      "Sorting",
+      "Counting",
+      "Boyer–Moore Majority Vote Algorithm"
+     ],
+     "template": "class Solution {\n    public int majorityElement(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[3,2,3]"
+    },
+    {
+     "slug": "group-anagrams",
+     "number": 49,
+     "title": "Group Anagrams",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "String",
+      "Sorting"
+     ],
+     "template": "class Solution {\n    public List<List<String>> groupAnagrams(String[] strs) {\n        \n    }\n}",
+     "exampleInput": "[\"eat\",\"tea\",\"tan\",\"ate\",\"nat\",\"bat\"]"
+    },
+    {
+     "slug": "top-k-frequent-elements",
+     "number": 347,
+     "title": "Top K Frequent Elements",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Divide and Conquer",
+      "Sorting",
+      "Heap (Priority Queue)",
+      "Bucket Sort",
+      "Counting",
+      "Quickselect"
+     ],
+     "template": "class Solution {\n    public int[] topKFrequent(int[] nums, int k) {\n        \n    }\n}",
+     "exampleInput": "[1,1,1,2,2,3]\n2"
+    },
+    {
+     "slug": "product-of-array-except-self",
+     "number": 238,
+     "title": "Product of Array Except Self",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Prefix Sum"
+     ],
+     "template": "class Solution {\n    public int[] productExceptSelf(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,4]"
+    },
+    {
+     "slug": "longest-consecutive-sequence",
+     "number": 128,
+     "title": "Longest Consecutive Sequence",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Union-Find"
+     ],
+     "template": "class Solution {\n    public int longestConsecutive(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[100,4,200,1,3,2]"
+    }
+   ]
+  },
+  {
+   "title": "Two Pointers",
+   "problems": [
+    {
+     "slug": "valid-palindrome",
+     "number": 125,
+     "title": "Valid Palindrome",
+     "difficulty": "Easy",
+     "topics": [
+      "Two Pointers",
+      "String"
+     ],
+     "template": "class Solution {\n    public boolean isPalindrome(String s) {\n        \n    }\n}",
+     "exampleInput": "\"A man, a plan, a canal: Panama\""
+    },
+    {
+     "slug": "move-zeroes",
+     "number": 283,
+     "title": "Move Zeroes",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Two Pointers"
+     ],
+     "template": "class Solution {\n    public void moveZeroes(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[0,1,0,3,12]"
+    },
+    {
+     "slug": "remove-duplicates-from-sorted-array",
+     "number": 26,
+     "title": "Remove Duplicates from Sorted Array",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Two Pointers"
+     ],
+     "template": "class Solution {\n    public int removeDuplicates(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,1,2]"
+    },
+    {
+     "slug": "two-sum-ii-input-array-is-sorted",
+     "number": 167,
+     "title": "Two Sum II - Input Array Is Sorted",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Two Pointers",
+      "Binary Search"
+     ],
+     "template": "class Solution {\n    public int[] twoSum(int[] numbers, int target) {\n        \n    }\n}",
+     "exampleInput": "[2,7,11,15]\n9"
+    },
+    {
+     "slug": "3sum",
+     "number": 15,
+     "title": "3Sum",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Two Pointers",
+      "Sorting"
+     ],
+     "template": "class Solution {\n    public List<List<Integer>> threeSum(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[-1,0,1,2,-1,-4]"
+    },
+    {
+     "slug": "container-with-most-water",
+     "number": 11,
+     "title": "Container With Most Water",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Two Pointers",
+      "Greedy"
+     ],
+     "template": "class Solution {\n    public int maxArea(int[] height) {\n        \n    }\n}",
+     "exampleInput": "[1,8,6,2,5,4,8,3,7]"
+    },
+    {
+     "slug": "sort-colors",
+     "number": 75,
+     "title": "Sort Colors",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Two Pointers",
+      "Sorting",
+      "Quicksort",
+      "Bubble Sort"
+     ],
+     "template": "class Solution {\n    public void sortColors(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[2,0,2,1,1,0]"
+    },
+    {
+     "slug": "trapping-rain-water",
+     "number": 42,
+     "title": "Trapping Rain Water",
+     "difficulty": "Hard",
+     "topics": [
+      "Array",
+      "Two Pointers",
+      "Dynamic Programming",
+      "Stack",
+      "Monotonic Stack"
+     ],
+     "template": "class Solution {\n    public int trap(int[] height) {\n        \n    }\n}",
+     "exampleInput": "[0,1,0,2,1,0,1,3,2,1,2,1]"
+    }
+   ]
+  },
+  {
+   "title": "Sliding Window",
+   "problems": [
+    {
+     "slug": "best-time-to-buy-and-sell-stock",
+     "number": 121,
+     "title": "Best Time to Buy and Sell Stock",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int maxProfit(int[] prices) {\n        \n    }\n}",
+     "exampleInput": "[7,1,5,3,6,4]"
+    },
+    {
+     "slug": "maximum-average-subarray-i",
+     "number": 643,
+     "title": "Maximum Average Subarray I",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Sliding Window"
+     ],
+     "template": "class Solution {\n    public double findMaxAverage(int[] nums, int k) {\n        \n    }\n}",
+     "exampleInput": "[1,12,-5,-6,50,3]\n4"
+    },
+    {
+     "slug": "longest-substring-without-repeating-characters",
+     "number": 3,
+     "title": "Longest Substring Without Repeating Characters",
+     "difficulty": "Medium",
+     "topics": [
+      "Hash Table",
+      "String",
+      "Sliding Window"
+     ],
+     "template": "class Solution {\n    public int lengthOfLongestSubstring(String s) {\n        \n    }\n}",
+     "exampleInput": "\"abcabcbb\""
+    },
+    {
+     "slug": "longest-repeating-character-replacement",
+     "number": 424,
+     "title": "Longest Repeating Character Replacement",
+     "difficulty": "Medium",
+     "topics": [
+      "Hash Table",
+      "String",
+      "Sliding Window"
+     ],
+     "template": "class Solution {\n    public int characterReplacement(String s, int k) {\n        \n    }\n}",
+     "exampleInput": "\"ABAB\"\n2"
+    },
+    {
+     "slug": "permutation-in-string",
+     "number": 567,
+     "title": "Permutation in String",
+     "difficulty": "Medium",
+     "topics": [
+      "Hash Table",
+      "Two Pointers",
+      "String",
+      "Sliding Window"
+     ],
+     "template": "class Solution {\n    public boolean checkInclusion(String s1, String s2) {\n        \n    }\n}",
+     "exampleInput": "\"ab\"\n\"eidbaooo\""
+    },
+    {
+     "slug": "minimum-window-substring",
+     "number": 76,
+     "title": "Minimum Window Substring",
+     "difficulty": "Hard",
+     "topics": [
+      "Hash Table",
+      "String",
+      "Sliding Window"
+     ],
+     "template": "class Solution {\n    public String minWindow(String s, String t) {\n        \n    }\n}",
+     "exampleInput": "\"ADOBECODEBANC\"\n\"ABC\""
+    },
+    {
+     "slug": "sliding-window-maximum",
+     "number": 239,
+     "title": "Sliding Window Maximum",
+     "difficulty": "Hard",
+     "topics": [
+      "Array",
+      "Queue",
+      "Sliding Window",
+      "Heap (Priority Queue)",
+      "Monotonic Queue",
+      "Range Minimum/Maximum Query"
+     ],
+     "template": "class Solution {\n    public int[] maxSlidingWindow(int[] nums, int k) {\n        \n    }\n}",
+     "exampleInput": "[1,3,-1,-3,5,3,6,7]\n3"
+    }
+   ]
+  },
+  {
+   "title": "Prefix Sums",
+   "problems": [
+    {
+     "slug": "range-sum-query-immutable",
+     "number": 303,
+     "title": "Range Sum Query - Immutable",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Design",
+      "Prefix Sum"
+     ],
+     "template": "class NumArray {\n\n    public NumArray(int[] nums) {\n        \n    }\n    \n    public int sumRange(int left, int right) {\n        \n    }\n}\n\n/**\n * Your NumArray object will be instantiated and called as such:\n * NumArray obj = new NumArray(nums);\n * int param_1 = obj.sumRange(left,right);\n */",
+     "exampleInput": "[\"NumArray\",\"sumRange\",\"sumRange\",\"sumRange\"]\n[[[-2,0,3,-5,2,-1]],[0,2],[2,5],[0,5]]"
+    },
+    {
+     "slug": "find-pivot-index",
+     "number": 724,
+     "title": "Find Pivot Index",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Prefix Sum"
+     ],
+     "template": "class Solution {\n    public int pivotIndex(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,7,3,6,5,6]"
+    },
+    {
+     "slug": "subarray-sum-equals-k",
+     "number": 560,
+     "title": "Subarray Sum Equals K",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Prefix Sum"
+     ],
+     "template": "class Solution {\n    public int subarraySum(int[] nums, int k) {\n        \n    }\n}",
+     "exampleInput": "[1,1,1]\n2"
+    },
+    {
+     "slug": "continuous-subarray-sum",
+     "number": 523,
+     "title": "Continuous Subarray Sum",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Math",
+      "Prefix Sum",
+      "Pigeonhole Principle"
+     ],
+     "template": "class Solution {\n    public boolean checkSubarraySum(int[] nums, int k) {\n        \n    }\n}",
+     "exampleInput": "[23,2,4,6,7]\n6"
+    }
+   ]
+  },
+  {
+   "title": "Stack",
+   "problems": [
+    {
+     "slug": "valid-parentheses",
+     "number": 20,
+     "title": "Valid Parentheses",
+     "difficulty": "Easy",
+     "topics": [
+      "String",
+      "Stack",
+      "Bracket Sequences"
+     ],
+     "template": "class Solution {\n    public boolean isValid(String s) {\n        \n    }\n}",
+     "exampleInput": "\"()\""
+    },
+    {
+     "slug": "next-greater-element-i",
+     "number": 496,
+     "title": "Next Greater Element I",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Stack",
+      "Monotonic Stack"
+     ],
+     "template": "class Solution {\n    public int[] nextGreaterElement(int[] nums1, int[] nums2) {\n        \n    }\n}",
+     "exampleInput": "[4,1,2]\n[1,3,4,2]"
+    },
+    {
+     "slug": "min-stack",
+     "number": 155,
+     "title": "Min Stack",
+     "difficulty": "Medium",
+     "topics": [
+      "Stack",
+      "Design"
+     ],
+     "template": "class MinStack {\n\n    public MinStack() {\n        \n    }\n    \n    public void push(int value) {\n        \n    }\n    \n    public void pop() {\n        \n    }\n    \n    public int top() {\n        \n    }\n    \n    public int getMin() {\n        \n    }\n}\n\n/**\n * Your MinStack object will be instantiated and called as such:\n * MinStack obj = new MinStack();\n * obj.push(value);\n * obj.pop();\n * int param_3 = obj.top();\n * int param_4 = obj.getMin();\n */",
+     "exampleInput": "[\"MinStack\",\"push\",\"push\",\"push\",\"getMin\",\"pop\",\"top\",\"getMin\"]\n[[],[-2],[0],[-3],[],[],[],[]]"
+    },
+    {
+     "slug": "evaluate-reverse-polish-notation",
+     "number": 150,
+     "title": "Evaluate Reverse Polish Notation",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Math",
+      "Stack"
+     ],
+     "template": "class Solution {\n    public int evalRPN(String[] tokens) {\n        \n    }\n}",
+     "exampleInput": "[\"2\",\"1\",\"+\",\"3\",\"*\"]"
+    },
+    {
+     "slug": "daily-temperatures",
+     "number": 739,
+     "title": "Daily Temperatures",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Stack",
+      "Monotonic Stack"
+     ],
+     "template": "class Solution {\n    public int[] dailyTemperatures(int[] temperatures) {\n        \n    }\n}",
+     "exampleInput": "[73,74,75,71,69,72,76,73]"
+    },
+    {
+     "slug": "largest-rectangle-in-histogram",
+     "number": 84,
+     "title": "Largest Rectangle in Histogram",
+     "difficulty": "Hard",
+     "topics": [
+      "Array",
+      "Stack",
+      "Monotonic Stack",
+      "Range Minimum/Maximum Query"
+     ],
+     "template": "class Solution {\n    public int largestRectangleArea(int[] heights) {\n        \n    }\n}",
+     "exampleInput": "[2,1,5,6,2,3]"
+    }
+   ]
+  },
+  {
+   "title": "Binary Search",
+   "problems": [
+    {
+     "slug": "binary-search",
+     "number": 704,
+     "title": "Binary Search",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Binary Search"
+     ],
+     "template": "class Solution {\n    public int search(int[] nums, int target) {\n        \n    }\n}",
+     "exampleInput": "[-1,0,3,5,9,12]\n9"
+    },
+    {
+     "slug": "search-a-2d-matrix",
+     "number": 74,
+     "title": "Search a 2D Matrix",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Binary Search",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public boolean searchMatrix(int[][] matrix, int target) {\n        \n    }\n}",
+     "exampleInput": "[[1,3,5,7],[10,11,16,20],[23,30,34,60]]\n3"
+    },
+    {
+     "slug": "find-first-and-last-position-of-element-in-sorted-array",
+     "number": 34,
+     "title": "Find First and Last Position of Element in Sorted Array",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Binary Search"
+     ],
+     "template": "class Solution {\n    public int[] searchRange(int[] nums, int target) {\n        \n    }\n}",
+     "exampleInput": "[5,7,7,8,8,10]\n8"
+    },
+    {
+     "slug": "koko-eating-bananas",
+     "number": 875,
+     "title": "Koko Eating Bananas",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Binary Search"
+     ],
+     "template": "class Solution {\n    public int minEatingSpeed(int[] piles, int h) {\n        \n    }\n}",
+     "exampleInput": "[3,6,7,11]\n8"
+    },
+    {
+     "slug": "find-minimum-in-rotated-sorted-array",
+     "number": 153,
+     "title": "Find Minimum in Rotated Sorted Array",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Binary Search"
+     ],
+     "template": "class Solution {\n    public int findMin(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[3,4,5,1,2]"
+    },
+    {
+     "slug": "search-in-rotated-sorted-array",
+     "number": 33,
+     "title": "Search in Rotated Sorted Array",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Binary Search"
+     ],
+     "template": "class Solution {\n    public int search(int[] nums, int target) {\n        \n    }\n}",
+     "exampleInput": "[4,5,6,7,0,1,2]\n0"
+    },
+    {
+     "slug": "median-of-two-sorted-arrays",
+     "number": 4,
+     "title": "Median of Two Sorted Arrays",
+     "difficulty": "Hard",
+     "topics": [
+      "Array",
+      "Binary Search",
+      "Divide and Conquer"
+     ],
+     "template": "class Solution {\n    public double findMedianSortedArrays(int[] nums1, int[] nums2) {\n        \n    }\n}",
+     "exampleInput": "[1,3]\n[2]"
+    }
+   ]
+  },
+  {
+   "title": "Linked List",
+   "problems": [
+    {
+     "slug": "reverse-linked-list",
+     "number": 206,
+     "title": "Reverse Linked List",
+     "difficulty": "Easy",
+     "topics": [
+      "Linked List",
+      "Recursion"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public ListNode reverseList(ListNode head) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,4,5]"
+    },
+    {
+     "slug": "merge-two-sorted-lists",
+     "number": 21,
+     "title": "Merge Two Sorted Lists",
+     "difficulty": "Easy",
+     "topics": [
+      "Linked List",
+      "Recursion"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public ListNode mergeTwoLists(ListNode list1, ListNode list2) {\n        \n    }\n}",
+     "exampleInput": "[1,2,4]\n[1,3,4]"
+    },
+    {
+     "slug": "linked-list-cycle",
+     "number": 141,
+     "title": "Linked List Cycle",
+     "difficulty": "Easy",
+     "topics": [
+      "Hash Table",
+      "Linked List",
+      "Two Pointers",
+      "Floyd's Cycle Finding Algorithm"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode(int x) {\n *         val = x;\n *         next = null;\n *     }\n * }\n */\npublic class Solution {\n    public boolean hasCycle(ListNode head) {\n        \n    }\n}",
+     "exampleInput": "[3,2,0,-4]\n1"
+    },
+    {
+     "slug": "middle-of-the-linked-list",
+     "number": 876,
+     "title": "Middle of the Linked List",
+     "difficulty": "Easy",
+     "topics": [
+      "Linked List",
+      "Two Pointers"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public ListNode middleNode(ListNode head) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,4,5]"
+    },
+    {
+     "slug": "palindrome-linked-list",
+     "number": 234,
+     "title": "Palindrome Linked List",
+     "difficulty": "Easy",
+     "topics": [
+      "Linked List",
+      "Two Pointers",
+      "Stack",
+      "Recursion"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public boolean isPalindrome(ListNode head) {\n        \n    }\n}",
+     "exampleInput": "[1,2,2,1]"
+    },
+    {
+     "slug": "remove-nth-node-from-end-of-list",
+     "number": 19,
+     "title": "Remove Nth Node From End of List",
+     "difficulty": "Medium",
+     "topics": [
+      "Linked List",
+      "Two Pointers"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public ListNode removeNthFromEnd(ListNode head, int n) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,4,5]\n2"
+    },
+    {
+     "slug": "reorder-list",
+     "number": 143,
+     "title": "Reorder List",
+     "difficulty": "Medium",
+     "topics": [
+      "Linked List",
+      "Two Pointers",
+      "Stack",
+      "Recursion"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public void reorderList(ListNode head) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,4]"
+    },
+    {
+     "slug": "add-two-numbers",
+     "number": 2,
+     "title": "Add Two Numbers",
+     "difficulty": "Medium",
+     "topics": [
+      "Linked List",
+      "Math",
+      "Recursion"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public ListNode addTwoNumbers(ListNode l1, ListNode l2) {\n        \n    }\n}",
+     "exampleInput": "[2,4,3]\n[5,6,4]"
+    },
+    {
+     "slug": "lru-cache",
+     "number": 146,
+     "title": "LRU Cache",
+     "difficulty": "Medium",
+     "topics": [
+      "Hash Table",
+      "Linked List",
+      "Design",
+      "Doubly-Linked List"
+     ],
+     "template": "class LRUCache {\n\n    public LRUCache(int capacity) {\n        \n    }\n    \n    public int get(int key) {\n        \n    }\n    \n    public void put(int key, int value) {\n        \n    }\n}\n\n/**\n * Your LRUCache object will be instantiated and called as such:\n * LRUCache obj = new LRUCache(capacity);\n * int param_1 = obj.get(key);\n * obj.put(key,value);\n */",
+     "exampleInput": "[\"LRUCache\",\"put\",\"put\",\"get\",\"put\",\"get\",\"put\",\"get\",\"get\",\"get\"]\n[[2],[1,1],[2,2],[1],[3,3],[2],[4,4],[1],[3],[4]]"
+    },
+    {
+     "slug": "merge-k-sorted-lists",
+     "number": 23,
+     "title": "Merge k Sorted Lists",
+     "difficulty": "Hard",
+     "topics": [
+      "Linked List",
+      "Divide and Conquer",
+      "Heap (Priority Queue)",
+      "Merge Sort",
+      "Tournament Sort"
+     ],
+     "template": "/**\n * Definition for singly-linked list.\n * public class ListNode {\n *     int val;\n *     ListNode next;\n *     ListNode() {}\n *     ListNode(int val) { this.val = val; }\n *     ListNode(int val, ListNode next) { this.val = val; this.next = next; }\n * }\n */\nclass Solution {\n    public ListNode mergeKLists(ListNode[] lists) {\n        \n    }\n}",
+     "exampleInput": "[[1,4,5],[1,3,4],[2,6]]"
+    }
+   ]
+  },
+  {
+   "title": "Trees",
+   "problems": [
+    {
+     "slug": "maximum-depth-of-binary-tree",
+     "number": 104,
+     "title": "Maximum Depth of Binary Tree",
+     "difficulty": "Easy",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public int maxDepth(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[3,9,20,null,null,15,7]"
+    },
+    {
+     "slug": "invert-binary-tree",
+     "number": 226,
+     "title": "Invert Binary Tree",
+     "difficulty": "Easy",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public TreeNode invertTree(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[4,2,7,1,3,6,9]"
+    },
+    {
+     "slug": "same-tree",
+     "number": 100,
+     "title": "Same Tree",
+     "difficulty": "Easy",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public boolean isSameTree(TreeNode p, TreeNode q) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3]\n[1,2,3]"
+    },
+    {
+     "slug": "path-sum",
+     "number": 112,
+     "title": "Path Sum",
+     "difficulty": "Easy",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public boolean hasPathSum(TreeNode root, int targetSum) {\n        \n    }\n}",
+     "exampleInput": "[5,4,8,11,null,13,4,7,2,null,null,null,1]\n22"
+    },
+    {
+     "slug": "diameter-of-binary-tree",
+     "number": 543,
+     "title": "Diameter of Binary Tree",
+     "difficulty": "Easy",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Binary Tree",
+      "DP on Trees"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public int diameterOfBinaryTree(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,4,5]"
+    },
+    {
+     "slug": "balanced-binary-tree",
+     "number": 110,
+     "title": "Balanced Binary Tree",
+     "difficulty": "Easy",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public boolean isBalanced(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[3,9,20,null,null,15,7]"
+    },
+    {
+     "slug": "subtree-of-another-tree",
+     "number": 572,
+     "title": "Subtree of Another Tree",
+     "difficulty": "Easy",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "String Matching",
+      "Binary Tree",
+      "Hash Function"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public boolean isSubtree(TreeNode root, TreeNode subRoot) {\n        \n    }\n}",
+     "exampleInput": "[3,4,5,1,2]\n[4,1,2]"
+    },
+    {
+     "slug": "binary-tree-level-order-traversal",
+     "number": 102,
+     "title": "Binary Tree Level Order Traversal",
+     "difficulty": "Medium",
+     "topics": [
+      "Tree",
+      "Breadth-First Search",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public List<List<Integer>> levelOrder(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[3,9,20,null,null,15,7]"
+    },
+    {
+     "slug": "binary-tree-right-side-view",
+     "number": 199,
+     "title": "Binary Tree Right Side View",
+     "difficulty": "Medium",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public List<Integer> rightSideView(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,null,5,null,4]"
+    },
+    {
+     "slug": "validate-binary-search-tree",
+     "number": 98,
+     "title": "Validate Binary Search Tree",
+     "difficulty": "Medium",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Binary Search Tree",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public boolean isValidBST(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[2,1,3]"
+    },
+    {
+     "slug": "kth-smallest-element-in-a-bst",
+     "number": 230,
+     "title": "Kth Smallest Element in a BST",
+     "difficulty": "Medium",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Binary Search Tree",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public int kthSmallest(TreeNode root, int k) {\n        \n    }\n}",
+     "exampleInput": "[3,1,4,null,2]\n1"
+    },
+    {
+     "slug": "lowest-common-ancestor-of-a-binary-search-tree",
+     "number": 235,
+     "title": "Lowest Common Ancestor of a Binary Search Tree",
+     "difficulty": "Medium",
+     "topics": [
+      "Tree",
+      "Depth-First Search",
+      "Binary Search Tree",
+      "Binary Tree",
+      "Binary Lifting",
+      "Lowest Common Ancestor"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode(int x) { val = x; }\n * }\n */\n\nclass Solution {\n    public TreeNode lowestCommonAncestor(TreeNode root, TreeNode p, TreeNode q) {\n        \n    }\n}",
+     "exampleInput": "[6,2,8,0,4,7,9,null,null,3,5]\n2\n8"
+    },
+    {
+     "slug": "construct-binary-tree-from-preorder-and-inorder-traversal",
+     "number": 105,
+     "title": "Construct Binary Tree from Preorder and Inorder Traversal",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Divide and Conquer",
+      "Tree",
+      "Binary Tree"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public TreeNode buildTree(int[] preorder, int[] inorder) {\n        \n    }\n}",
+     "exampleInput": "[3,9,20,15,7]\n[9,3,15,20,7]"
+    },
+    {
+     "slug": "binary-tree-maximum-path-sum",
+     "number": 124,
+     "title": "Binary Tree Maximum Path Sum",
+     "difficulty": "Hard",
+     "topics": [
+      "Dynamic Programming",
+      "Tree",
+      "Depth-First Search",
+      "Binary Tree",
+      "DP on Trees"
+     ],
+     "template": "/**\n * Definition for a binary tree node.\n * public class TreeNode {\n *     int val;\n *     TreeNode left;\n *     TreeNode right;\n *     TreeNode() {}\n *     TreeNode(int val) { this.val = val; }\n *     TreeNode(int val, TreeNode left, TreeNode right) {\n *         this.val = val;\n *         this.left = left;\n *         this.right = right;\n *     }\n * }\n */\nclass Solution {\n    public int maxPathSum(TreeNode root) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3]"
+    }
+   ]
+  },
+  {
+   "title": "Heaps",
+   "problems": [
+    {
+     "slug": "last-stone-weight",
+     "number": 1046,
+     "title": "Last Stone Weight",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Heap (Priority Queue)"
+     ],
+     "template": "class Solution {\n    public int lastStoneWeight(int[] stones) {\n        \n    }\n}",
+     "exampleInput": "[2,7,4,1,8,1]"
+    },
+    {
+     "slug": "kth-largest-element-in-an-array",
+     "number": 215,
+     "title": "Kth Largest Element in an Array",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Divide and Conquer",
+      "Sorting",
+      "Heap (Priority Queue)",
+      "Quickselect"
+     ],
+     "template": "class Solution {\n    public int findKthLargest(int[] nums, int k) {\n        \n    }\n}",
+     "exampleInput": "[3,2,1,5,6,4]\n2"
+    },
+    {
+     "slug": "k-closest-points-to-origin",
+     "number": 973,
+     "title": "K Closest Points to Origin",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Math",
+      "Divide and Conquer",
+      "Geometry",
+      "Sorting",
+      "Heap (Priority Queue)",
+      "Quickselect",
+      "K-D Tree"
+     ],
+     "template": "class Solution {\n    public int[][] kClosest(int[][] points, int k) {\n        \n    }\n}",
+     "exampleInput": "[[1,3],[-2,2]]\n1"
+    },
+    {
+     "slug": "task-scheduler",
+     "number": 621,
+     "title": "Task Scheduler",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Greedy",
+      "Sorting",
+      "Heap (Priority Queue)",
+      "Counting"
+     ],
+     "template": "class Solution {\n    public int leastInterval(char[] tasks, int n) {\n        \n    }\n}",
+     "exampleInput": "[\"A\",\"A\",\"A\",\"B\",\"B\",\"B\"]\n2"
+    },
+    {
+     "slug": "find-median-from-data-stream",
+     "number": 295,
+     "title": "Find Median from Data Stream",
+     "difficulty": "Hard",
+     "topics": [
+      "Two Pointers",
+      "Design",
+      "Sorting",
+      "Heap (Priority Queue)",
+      "Data Stream"
+     ],
+     "template": "class MedianFinder {\n\n    public MedianFinder() {\n        \n    }\n    \n    public void addNum(int num) {\n        \n    }\n    \n    public double findMedian() {\n        \n    }\n}\n\n/**\n * Your MedianFinder object will be instantiated and called as such:\n * MedianFinder obj = new MedianFinder();\n * obj.addNum(num);\n * double param_2 = obj.findMedian();\n */",
+     "exampleInput": "[\"MedianFinder\",\"addNum\",\"addNum\",\"findMedian\",\"addNum\",\"findMedian\"]\n[[],[1],[2],[],[3],[]]"
+    }
+   ]
+  },
+  {
+   "title": "Backtracking",
+   "problems": [
+    {
+     "slug": "subsets",
+     "number": 78,
+     "title": "Subsets",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Backtracking",
+      "Bit Manipulation"
+     ],
+     "template": "class Solution {\n    public List<List<Integer>> subsets(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3]"
+    },
+    {
+     "slug": "permutations",
+     "number": 46,
+     "title": "Permutations",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Backtracking"
+     ],
+     "template": "class Solution {\n    public List<List<Integer>> permute(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3]"
+    },
+    {
+     "slug": "combination-sum",
+     "number": 39,
+     "title": "Combination Sum",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Backtracking"
+     ],
+     "template": "class Solution {\n    public List<List<Integer>> combinationSum(int[] candidates, int target) {\n        \n    }\n}",
+     "exampleInput": "[2,3,6,7]\n7"
+    },
+    {
+     "slug": "subsets-ii",
+     "number": 90,
+     "title": "Subsets II",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Backtracking",
+      "Bit Manipulation"
+     ],
+     "template": "class Solution {\n    public List<List<Integer>> subsetsWithDup(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,2,2]"
+    },
+    {
+     "slug": "letter-combinations-of-a-phone-number",
+     "number": 17,
+     "title": "Letter Combinations of a Phone Number",
+     "difficulty": "Medium",
+     "topics": [
+      "Hash Table",
+      "String",
+      "Backtracking"
+     ],
+     "template": "class Solution {\n    public List<String> letterCombinations(String digits) {\n        \n    }\n}",
+     "exampleInput": "\"23\""
+    },
+    {
+     "slug": "word-search",
+     "number": 79,
+     "title": "Word Search",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "String",
+      "Backtracking",
+      "Depth-First Search",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public boolean exist(char[][] board, String word) {\n        \n    }\n}",
+     "exampleInput": "[[\"A\",\"B\",\"C\",\"E\"],[\"S\",\"F\",\"C\",\"S\"],[\"A\",\"D\",\"E\",\"E\"]]\n\"ABCCED\""
+    },
+    {
+     "slug": "palindrome-partitioning",
+     "number": 131,
+     "title": "Palindrome Partitioning",
+     "difficulty": "Medium",
+     "topics": [
+      "String",
+      "Dynamic Programming",
+      "Backtracking"
+     ],
+     "template": "class Solution {\n    public List<List<String>> partition(String s) {\n        \n    }\n}",
+     "exampleInput": "\"aab\""
+    },
+    {
+     "slug": "n-queens",
+     "number": 51,
+     "title": "N-Queens",
+     "difficulty": "Hard",
+     "topics": [
+      "Array",
+      "Backtracking",
+      "Algorithm X"
+     ],
+     "template": "class Solution {\n    public List<List<String>> solveNQueens(int n) {\n        \n    }\n}",
+     "exampleInput": "4"
+    }
+   ]
+  },
+  {
+   "title": "Graphs",
+   "problems": [
+    {
+     "slug": "number-of-islands",
+     "number": 200,
+     "title": "Number of Islands",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Union-Find",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public int numIslands(char[][] grid) {\n        \n    }\n}",
+     "exampleInput": "[[\"1\",\"1\",\"1\",\"1\",\"0\"],[\"1\",\"1\",\"0\",\"1\",\"0\"],[\"1\",\"1\",\"0\",\"0\",\"0\"],[\"0\",\"0\",\"0\",\"0\",\"0\"]]"
+    },
+    {
+     "slug": "max-area-of-island",
+     "number": 695,
+     "title": "Max Area of Island",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Union-Find",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public int maxAreaOfIsland(int[][] grid) {\n        \n    }\n}",
+     "exampleInput": "[[0,0,1,0,0,0,0,1,0,0,0,0,0],[0,0,0,0,0,0,0,1,1,1,0,0,0],[0,1,1,0,1,0,0,0,0,0,0,0,0],[0,1,0,0,1,1,0,0,1,0,1,0,0],[0,1,0,0,1,1,0,0,1,1,1,0,0],[0,0,0,0,0,0,0,0,0,0,1,0,0],[0,0,0,0,0,0,0,1,1,1,0,0,0],[0,0,0,0,0,0,0,1,1,0,0,0,0]]"
+    },
+    {
+     "slug": "flood-fill",
+     "number": 733,
+     "title": "Flood Fill",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public int[][] floodFill(int[][] image, int sr, int sc, int color) {\n        \n    }\n}",
+     "exampleInput": "[[1,1,1],[1,1,0],[1,0,1]]\n1\n1\n2"
+    },
+    {
+     "slug": "rotting-oranges",
+     "number": 994,
+     "title": "Rotting Oranges",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Breadth-First Search",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public int orangesRotting(int[][] grid) {\n        \n    }\n}",
+     "exampleInput": "[[2,1,1],[1,1,0],[0,1,1]]"
+    },
+    {
+     "slug": "number-of-provinces",
+     "number": 547,
+     "title": "Number of Provinces",
+     "difficulty": "Medium",
+     "topics": [
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Union-Find",
+      "Graph Theory"
+     ],
+     "template": "class Solution {\n    public int findCircleNum(int[][] isConnected) {\n        \n    }\n}",
+     "exampleInput": "[[1,1,0],[1,1,0],[0,0,1]]"
+    },
+    {
+     "slug": "pacific-atlantic-water-flow",
+     "number": 417,
+     "title": "Pacific Atlantic Water Flow",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public List<List<Integer>> pacificAtlantic(int[][] heights) {\n        \n    }\n}",
+     "exampleInput": "[[1,2,2,3,5],[3,2,3,4,4],[2,4,5,3,1],[6,7,1,4,5],[5,1,1,2,4]]"
+    },
+    {
+     "slug": "surrounded-regions",
+     "number": 130,
+     "title": "Surrounded Regions",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Union-Find",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public void solve(char[][] board) {\n        \n    }\n}",
+     "exampleInput": "[[\"X\",\"X\",\"X\",\"X\"],[\"X\",\"O\",\"O\",\"X\"],[\"X\",\"X\",\"O\",\"X\"],[\"X\",\"O\",\"X\",\"X\"]]"
+    },
+    {
+     "slug": "course-schedule",
+     "number": 207,
+     "title": "Course Schedule",
+     "difficulty": "Medium",
+     "topics": [
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Graph Theory",
+      "Topological Sort",
+      "Directed Acyclic Graph"
+     ],
+     "template": "class Solution {\n    public boolean canFinish(int numCourses, int[][] prerequisites) {\n        \n    }\n}",
+     "exampleInput": "2\n[[1,0]]"
+    },
+    {
+     "slug": "course-schedule-ii",
+     "number": 210,
+     "title": "Course Schedule II",
+     "difficulty": "Medium",
+     "topics": [
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Graph Theory",
+      "Topological Sort"
+     ],
+     "template": "class Solution {\n    public int[] findOrder(int numCourses, int[][] prerequisites) {\n        \n    }\n}",
+     "exampleInput": "2\n[[1,0]]"
+    },
+    {
+     "slug": "clone-graph",
+     "number": 133,
+     "title": "Clone Graph",
+     "difficulty": "Medium",
+     "topics": [
+      "Hash Table",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Graph Theory"
+     ],
+     "template": "/*\n// Definition for a Node.\nclass Node {\n    public int val;\n    public List<Node> neighbors;\n    public Node() {\n        val = 0;\n        neighbors = new ArrayList<Node>();\n    }\n    public Node(int _val) {\n        val = _val;\n        neighbors = new ArrayList<Node>();\n    }\n    public Node(int _val, ArrayList<Node> _neighbors) {\n        val = _val;\n        neighbors = _neighbors;\n    }\n}\n*/\n\nclass Solution {\n    public Node cloneGraph(Node node) {\n        \n    }\n}",
+     "exampleInput": "[[2,4],[1,3],[2,4],[1,3]]"
+    }
+   ]
+  },
+  {
+   "title": "Shortest Paths & Union Find",
+   "problems": [
+    {
+     "slug": "redundant-connection",
+     "number": 684,
+     "title": "Redundant Connection",
+     "difficulty": "Medium",
+     "topics": [
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Union-Find",
+      "Graph Theory"
+     ],
+     "template": "class Solution {\n    public int[] findRedundantConnection(int[][] edges) {\n        \n    }\n}",
+     "exampleInput": "[[1,2],[1,3],[2,3]]"
+    },
+    {
+     "slug": "network-delay-time",
+     "number": 743,
+     "title": "Network Delay Time",
+     "difficulty": "Medium",
+     "topics": [
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Graph Theory",
+      "Heap (Priority Queue)",
+      "Shortest Path",
+      "Dijkstra's Algorithm"
+     ],
+     "template": "class Solution {\n    public int networkDelayTime(int[][] times, int n, int k) {\n        \n    }\n}",
+     "exampleInput": "[[2,1,1],[2,3,1],[3,4,1]]\n4\n2"
+    },
+    {
+     "slug": "min-cost-to-connect-all-points",
+     "number": 1584,
+     "title": "Min Cost to Connect All Points",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Union-Find",
+      "Graph Theory",
+      "Minimum Spanning Tree",
+      "Prim's Algorithm",
+      "Kruskal's Algorithm",
+      "Borůvka's Algorithm"
+     ],
+     "template": "class Solution {\n    public int minCostConnectPoints(int[][] points) {\n        \n    }\n}",
+     "exampleInput": "[[0,0],[2,2],[3,10],[5,2],[7,0]]"
+    },
+    {
+     "slug": "cheapest-flights-within-k-stops",
+     "number": 787,
+     "title": "Cheapest Flights Within K Stops",
+     "difficulty": "Medium",
+     "topics": [
+      "Dynamic Programming",
+      "Depth-First Search",
+      "Breadth-First Search",
+      "Graph Theory",
+      "Heap (Priority Queue)",
+      "Shortest Path"
+     ],
+     "template": "class Solution {\n    public int findCheapestPrice(int n, int[][] flights, int src, int dst, int k) {\n        \n    }\n}",
+     "exampleInput": "4\n[[0,1,100],[1,2,100],[2,0,100],[1,3,600],[2,3,200]]\n0\n3\n1"
+    },
+    {
+     "slug": "word-ladder",
+     "number": 127,
+     "title": "Word Ladder",
+     "difficulty": "Hard",
+     "topics": [
+      "Hash Table",
+      "String",
+      "Breadth-First Search",
+      "Bidirectional Search"
+     ],
+     "template": "class Solution {\n    public int ladderLength(String beginWord, String endWord, List<String> wordList) {\n        \n    }\n}",
+     "exampleInput": "\"hit\"\n\"cog\"\n[\"hot\",\"dot\",\"dog\",\"lot\",\"log\",\"cog\"]"
+    }
+   ]
+  },
+  {
+   "title": "1-D Dynamic Programming",
+   "problems": [
+    {
+     "slug": "climbing-stairs",
+     "number": 70,
+     "title": "Climbing Stairs",
+     "difficulty": "Easy",
+     "topics": [
+      "Math",
+      "Dynamic Programming",
+      "Memoization"
+     ],
+     "template": "class Solution {\n    public int climbStairs(int n) {\n        \n    }\n}",
+     "exampleInput": "2"
+    },
+    {
+     "slug": "min-cost-climbing-stairs",
+     "number": 746,
+     "title": "Min Cost Climbing Stairs",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int minCostClimbingStairs(int[] cost) {\n        \n    }\n}",
+     "exampleInput": "[10,15,20]"
+    },
+    {
+     "slug": "house-robber",
+     "number": 198,
+     "title": "House Robber",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int rob(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,1]"
+    },
+    {
+     "slug": "house-robber-ii",
+     "number": 213,
+     "title": "House Robber II",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int rob(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[2,3,2]"
+    },
+    {
+     "slug": "coin-change",
+     "number": 322,
+     "title": "Coin Change",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming",
+      "Breadth-First Search",
+      "Knapsack Problem",
+      "Complete Knapsack"
+     ],
+     "template": "class Solution {\n    public int coinChange(int[] coins, int amount) {\n        \n    }\n}",
+     "exampleInput": "[1,2,5]\n11"
+    },
+    {
+     "slug": "longest-increasing-subsequence",
+     "number": 300,
+     "title": "Longest Increasing Subsequence",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Binary Search",
+      "Dynamic Programming",
+      "Longest Increasing Subsequence"
+     ],
+     "template": "class Solution {\n    public int lengthOfLIS(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[10,9,2,5,3,7,101,18]"
+    },
+    {
+     "slug": "word-break",
+     "number": 139,
+     "title": "Word Break",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "String",
+      "Dynamic Programming",
+      "Trie",
+      "Memoization",
+      "Brute-Force Search"
+     ],
+     "template": "class Solution {\n    public boolean wordBreak(String s, List<String> wordDict) {\n        \n    }\n}",
+     "exampleInput": "\"leetcode\"\n[\"leet\",\"code\"]"
+    },
+    {
+     "slug": "decode-ways",
+     "number": 91,
+     "title": "Decode Ways",
+     "difficulty": "Medium",
+     "topics": [
+      "String",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int numDecodings(String s) {\n        \n    }\n}",
+     "exampleInput": "\"12\""
+    },
+    {
+     "slug": "maximum-product-subarray",
+     "number": 152,
+     "title": "Maximum Product Subarray",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int maxProduct(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[2,3,-2,4]"
+    },
+    {
+     "slug": "partition-equal-subset-sum",
+     "number": 416,
+     "title": "Partition Equal Subset Sum",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming",
+      "Knapsack Problem",
+      "0-1 Knapsack"
+     ],
+     "template": "class Solution {\n    public boolean canPartition(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[1,5,11,5]"
+    },
+    {
+     "slug": "longest-palindromic-substring",
+     "number": 5,
+     "title": "Longest Palindromic Substring",
+     "difficulty": "Medium",
+     "topics": [
+      "Two Pointers",
+      "String",
+      "Dynamic Programming",
+      "Manacher"
+     ],
+     "template": "class Solution {\n    public String longestPalindrome(String s) {\n        \n    }\n}",
+     "exampleInput": "\"babad\""
+    }
+   ]
+  },
+  {
+   "title": "2-D Dynamic Programming",
+   "problems": [
+    {
+     "slug": "unique-paths",
+     "number": 62,
+     "title": "Unique Paths",
+     "difficulty": "Medium",
+     "topics": [
+      "Math",
+      "Dynamic Programming",
+      "Combinatorics"
+     ],
+     "template": "class Solution {\n    public int uniquePaths(int m, int n) {\n        \n    }\n}",
+     "exampleInput": "3\n7"
+    },
+    {
+     "slug": "longest-common-subsequence",
+     "number": 1143,
+     "title": "Longest Common Subsequence",
+     "difficulty": "Medium",
+     "topics": [
+      "String",
+      "Dynamic Programming",
+      "Longest Common Subsequence"
+     ],
+     "template": "class Solution {\n    public int longestCommonSubsequence(String text1, String text2) {\n        \n    }\n}",
+     "exampleInput": "\"abcde\"\n\"ace\""
+    },
+    {
+     "slug": "coin-change-ii",
+     "number": 518,
+     "title": "Coin Change II",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming",
+      "Knapsack Problem",
+      "Complete Knapsack"
+     ],
+     "template": "class Solution {\n    public int change(int amount, int[] coins) {\n        \n    }\n}",
+     "exampleInput": "5\n[1,2,5]"
+    },
+    {
+     "slug": "target-sum",
+     "number": 494,
+     "title": "Target Sum",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming",
+      "Backtracking",
+      "Knapsack Problem",
+      "0-1 Knapsack"
+     ],
+     "template": "class Solution {\n    public int findTargetSumWays(int[] nums, int target) {\n        \n    }\n}",
+     "exampleInput": "[1,1,1,1,1]\n3"
+    },
+    {
+     "slug": "best-time-to-buy-and-sell-stock-with-cooldown",
+     "number": 309,
+     "title": "Best Time to Buy and Sell Stock with Cooldown",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int maxProfit(int[] prices) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,0,2]"
+    },
+    {
+     "slug": "edit-distance",
+     "number": 72,
+     "title": "Edit Distance",
+     "difficulty": "Medium",
+     "topics": [
+      "String",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int minDistance(String word1, String word2) {\n        \n    }\n}",
+     "exampleInput": "\"horse\"\n\"ros\""
+    },
+    {
+     "slug": "interleaving-string",
+     "number": 97,
+     "title": "Interleaving String",
+     "difficulty": "Medium",
+     "topics": [
+      "String",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public boolean isInterleave(String s1, String s2, String s3) {\n        \n    }\n}",
+     "exampleInput": "\"aabcc\"\n\"dbbca\"\n\"aadbbcbcac\""
+    }
+   ]
+  },
+  {
+   "title": "Greedy & Intervals",
+   "problems": [
+    {
+     "slug": "maximum-subarray",
+     "number": 53,
+     "title": "Maximum Subarray",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Divide and Conquer",
+      "Dynamic Programming"
+     ],
+     "template": "class Solution {\n    public int maxSubArray(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[-2,1,-3,4,-1,2,1,-5,4]"
+    },
+    {
+     "slug": "jump-game",
+     "number": 55,
+     "title": "Jump Game",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming",
+      "Greedy"
+     ],
+     "template": "class Solution {\n    public boolean canJump(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[2,3,1,1,4]"
+    },
+    {
+     "slug": "jump-game-ii",
+     "number": 45,
+     "title": "Jump Game II",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming",
+      "Greedy"
+     ],
+     "template": "class Solution {\n    public int jump(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[2,3,1,1,4]"
+    },
+    {
+     "slug": "gas-station",
+     "number": 134,
+     "title": "Gas Station",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Greedy"
+     ],
+     "template": "class Solution {\n    public int canCompleteCircuit(int[] gas, int[] cost) {\n        \n    }\n}",
+     "exampleInput": "[1,2,3,4,5]\n[3,4,5,1,2]"
+    },
+    {
+     "slug": "partition-labels",
+     "number": 763,
+     "title": "Partition Labels",
+     "difficulty": "Medium",
+     "topics": [
+      "Hash Table",
+      "Two Pointers",
+      "String",
+      "Greedy"
+     ],
+     "template": "class Solution {\n    public List<Integer> partitionLabels(String s) {\n        \n    }\n}",
+     "exampleInput": "\"ababcbacadefegdehijhklij\""
+    },
+    {
+     "slug": "merge-intervals",
+     "number": 56,
+     "title": "Merge Intervals",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Sorting",
+      "Quicksort"
+     ],
+     "template": "class Solution {\n    public int[][] merge(int[][] intervals) {\n        \n    }\n}",
+     "exampleInput": "[[1,3],[2,6],[8,10],[15,18]]"
+    },
+    {
+     "slug": "insert-interval",
+     "number": 57,
+     "title": "Insert Interval",
+     "difficulty": "Medium",
+     "topics": [
+      "Array"
+     ],
+     "template": "class Solution {\n    public int[][] insert(int[][] intervals, int[] newInterval) {\n        \n    }\n}",
+     "exampleInput": "[[1,3],[6,9]]\n[2,5]"
+    },
+    {
+     "slug": "non-overlapping-intervals",
+     "number": 435,
+     "title": "Non-overlapping Intervals",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Dynamic Programming",
+      "Greedy",
+      "Sorting"
+     ],
+     "template": "class Solution {\n    public int eraseOverlapIntervals(int[][] intervals) {\n        \n    }\n}",
+     "exampleInput": "[[1,2],[2,3],[3,4],[1,3]]"
+    }
+   ]
+  },
+  {
+   "title": "Matrix, Bits & Math",
+   "problems": [
+    {
+     "slug": "single-number",
+     "number": 136,
+     "title": "Single Number",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Bit Manipulation"
+     ],
+     "template": "class Solution {\n    public int singleNumber(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[2,2,1]"
+    },
+    {
+     "slug": "number-of-1-bits",
+     "number": 191,
+     "title": "Number of 1 Bits",
+     "difficulty": "Easy",
+     "topics": [
+      "Divide and Conquer",
+      "Bit Manipulation"
+     ],
+     "template": "class Solution {\n    public int hammingWeight(int n) {\n        \n    }\n}",
+     "exampleInput": "11"
+    },
+    {
+     "slug": "counting-bits",
+     "number": 338,
+     "title": "Counting Bits",
+     "difficulty": "Easy",
+     "topics": [
+      "Dynamic Programming",
+      "Bit Manipulation"
+     ],
+     "template": "class Solution {\n    public int[] countBits(int n) {\n        \n    }\n}",
+     "exampleInput": "2"
+    },
+    {
+     "slug": "missing-number",
+     "number": 268,
+     "title": "Missing Number",
+     "difficulty": "Easy",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Math",
+      "Binary Search",
+      "Bit Manipulation",
+      "Sorting"
+     ],
+     "template": "class Solution {\n    public int missingNumber(int[] nums) {\n        \n    }\n}",
+     "exampleInput": "[3,0,1]"
+    },
+    {
+     "slug": "reverse-bits",
+     "number": 190,
+     "title": "Reverse Bits",
+     "difficulty": "Easy",
+     "topics": [
+      "Divide and Conquer",
+      "Bit Manipulation"
+     ],
+     "template": "class Solution {\n    public int reverseBits(int n) {\n        \n    }\n}",
+     "exampleInput": "43261596"
+    },
+    {
+     "slug": "rotate-image",
+     "number": 48,
+     "title": "Rotate Image",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Math",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public void rotate(int[][] matrix) {\n        \n    }\n}",
+     "exampleInput": "[[1,2,3],[4,5,6],[7,8,9]]"
+    },
+    {
+     "slug": "spiral-matrix",
+     "number": 54,
+     "title": "Spiral Matrix",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Matrix",
+      "Simulation"
+     ],
+     "template": "class Solution {\n    public List<Integer> spiralOrder(int[][] matrix) {\n        \n    }\n}",
+     "exampleInput": "[[1,2,3],[4,5,6],[7,8,9]]"
+    },
+    {
+     "slug": "set-matrix-zeroes",
+     "number": 73,
+     "title": "Set Matrix Zeroes",
+     "difficulty": "Medium",
+     "topics": [
+      "Array",
+      "Hash Table",
+      "Matrix"
+     ],
+     "template": "class Solution {\n    public void setZeroes(int[][] matrix) {\n        \n    }\n}",
+     "exampleInput": "[[1,1,1],[1,0,1],[1,1,1]]"
+    },
+    {
+     "slug": "powx-n",
+     "number": 50,
+     "title": "Pow(x, n)",
+     "difficulty": "Medium",
+     "topics": [
+      "Math",
+      "Recursion"
+     ],
+     "template": "class Solution {\n    public double myPow(double x, int n) {\n        \n    }\n}",
+     "exampleInput": "2.00000\n10"
+    }
+   ]
+  }
+ ]
+}

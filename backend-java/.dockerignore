@@ -1,0 +1,4 @@
+# Only the two jars go into the sandbox image.
+*
+!agent/target/dsaviz-agent.jar
+!runner/target/dsaviz-runner.jar

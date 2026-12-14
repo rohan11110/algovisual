@@ -1,0 +1,4 @@
+{
+  "stdout": "caught need 200\nbalance 70\narith / by zero\n",
+  "status": "completed"
+}
