@@ -10,6 +10,8 @@ export interface Marks {
   /** The line that just ran. */
   prev: number | null;
   errors: number[];
+  /** How many times each line ran, while a run is shown. */
+  hits?: Map<number, number>;
 }
 
 const NO_MARKS: Marks = { next: null, prev: null, errors: [] };
@@ -30,6 +32,7 @@ const lineDecorations = EditorView.decorations.compute([marksField], (state) => 
   for (const l of m.errors) byLine.set(l, 'cm-line-error');
   if (m.prev !== null && m.prev !== m.next) byLine.set(m.prev, 'cm-line-prev');
   if (m.next !== null) byLine.set(m.next, 'cm-line-next');
+  for (const l of m.hits?.keys() ?? []) byLine.set(l, `${byLine.get(l) ?? ''} cm-line-ran`.trim());
   const builder = new RangeSetBuilder<Decoration>();
   for (const l of [...byLine.keys()].sort((a, b) => a - b)) {
     if (l < 1 || l > state.doc.lines) continue;
@@ -72,16 +75,77 @@ const stepGutter = gutter({
   initialSpacer: () => new ArrowMarker('next'),
 });
 
+class HitsMarker extends GutterMarker {
+  constructor(
+    readonly count: number,
+    /** 0 to 4: how busy the line is next to the busiest one. */
+    readonly heat: number,
+  ) {
+    super();
+  }
+  eq(other: HitsMarker) {
+    return other.count === this.count && other.heat === this.heat;
+  }
+  toDOM() {
+    const el = document.createElement('span');
+    el.className = `hits heat-${this.heat}`;
+    el.textContent = `${this.count}×`;
+    el.title = `This line ran ${this.count === 1 ? 'once' : `${this.count} times`}. Click to go to the next time.`;
+    return el;
+  }
+}
+
+const lineOf = (view: EditorView, pos: number) => view.state.doc.lineAt(pos).number;
+
+/** How often each line ran, and clicks on lines. The click handler may change without a new editor. */
+function runs(onLine: { current: ((line: number) => void) | undefined }): Extension {
+  return [
+    gutter({
+      class: 'cm-hits-gutter',
+      markers: (view) => {
+        const { hits } = view.state.field(marksField);
+        const builder = new RangeSetBuilder<GutterMarker>();
+        const most = Math.max(1, ...(hits?.values() ?? []));
+        for (const l of [...(hits?.keys() ?? [])].sort((a, b) => a - b)) {
+          if (l < 1 || l > view.state.doc.lines) continue;
+          const n = hits!.get(l)!;
+          const from = view.state.doc.line(l).from;
+          builder.add(from, from, new HitsMarker(n, most < 2 ? 0 : Math.round((4 * Math.log(n)) / Math.log(most))));
+        }
+        return builder.finish();
+      },
+      domEventHandlers: {
+        click: (view, line) => {
+          onLine.current?.(lineOf(view, line.from));
+          return true;
+        },
+      },
+    }),
+    EditorView.domEventHandlers({
+      click: (e, view) => {
+        // Dragging over code selects it for copying, as anywhere else.
+        if (!onLine.current || !(e.target as HTMLElement).closest('.cm-line') || !window.getSelection()?.isCollapsed) return false;
+        const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+        if (pos !== null) onLine.current(lineOf(view, pos));
+        return false;
+      },
+    }),
+  ];
+}
+
 interface Props {
   value: string;
   onChange: (value: string) => void;
   editable: boolean;
   marks: Marks;
+  onLine?: (line: number) => void;
 }
 
-export function CodeEditor({ value, onChange, editable, marks }: Props) {
+export function CodeEditor({ value, onChange, editable, marks, onLine }: Props) {
   const ref = useRef<ReactCodeMirrorRef>(null);
-  const extensions = useMemo<Extension[]>(() => [java(), marksField, lineDecorations, stepGutter], []);
+  const clicked = useRef(onLine);
+  clicked.current = onLine;
+  const extensions = useMemo<Extension[]>(() => [java(), marksField, lineDecorations, stepGutter, runs(clicked)], []);
 
   useEffect(() => {
     const view = ref.current?.view;

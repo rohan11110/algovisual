@@ -79,7 +79,8 @@ public record CodeAnalysis(
             "nestedList", "linkedList", "stack", "queue", "deque", "heap", "map", "set", "node", "object");
 
     public static final List<String> FACTS = List.of("recurrence", "memo", "neighbours", "adjacency", "edgeList",
-            "visited", "heapIndex", "halving", "swap", "compare");
+            "visited", "heapIndex", "halving", "swap", "compare",
+            "window", "characters");
 
     private static <T> List<T> copy(List<T> l) {
         return l == null ? List.of() : List.copyOf(l);

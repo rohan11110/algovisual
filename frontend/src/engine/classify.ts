@@ -8,7 +8,8 @@ import { isHeapClass, isLinkedClass } from './java/adapter';
 import { profile, type Profile, type Usage } from './profile';
 import { readProblem, type ProblemSignal } from './problem';
 import { nodeShape } from './shapes';
-import type { Classification, Roles, View, ViewKind } from './types';
+import { scopeOf } from './naming';
+import type { Classification, Roles, TextVariable, View, ViewKind } from './types';
 
 /** Below this, the first view is not trusted to open by itself. */
 export const CONFIDENT = 0.55;
@@ -16,7 +17,7 @@ export const CONFIDENT = 0.55;
 /** How much a kind of view tells about an algorithm, when several fit equally well. */
 const SALIENCE: Record<ViewKind, number> = {
   graph: 1, grid: 1, dp: 1, tree: 0.97, linkedList: 0.97, heap: 0.93, recursion: 0.9, matrix: 0.85,
-  array: 0.82, stack: 0.8, map: 0.8, queue: 0.78, set: 0.6, list: 0.6,
+  text: 0.83, array: 0.82, stack: 0.8, map: 0.8, queue: 0.78, set: 0.6, list: 0.6,
 };
 
 /** Independent pieces of evidence: each one removes part of the remaining doubt. */
@@ -227,8 +228,13 @@ export function classify(
       confidence: plain[0].confidence,
       reasons: plain[0].reasons,
       pointers: [[...new Set(plain.flatMap((x) => x.e.pointers[0] ?? []))]],
+      ranges: plain.flatMap((x) => x.e.facts('window').map((f) => ({ of: x.e.object.id, first: f.vars[0], last: f.vars[1] }))),
     });
   }
+
+  // ---- texts: worth drawing when the code works with positions in them, or builds and takes back ----
+  const text = textView(analysis?.variables ?? [], active, p, lastLine);
+  if (text) add(text);
 
   // ---- collections: how they are used says what they are ----
   const groups = new Map<string, { kind: ViewKind; top?: 'front' | 'back'; confidence: number; reasons: string[]; members: Evidence[] }>();
@@ -277,6 +283,55 @@ export function classify(
   const score = (v: View) => v.confidence * (v.kind === 'array' && inPlace ? 0.92 : SALIENCE[v.kind]);
   views.sort((a, b) => score(b) - score(a));
   return { views, primary: views[0] && views[0].confidence >= CONFIDENT ? views[0].id : null };
+}
+
+function textView(all: VariableInfo[], active: Evidence[], p: Profile, lastLine: number): Omit<View, 'id' | 'pointers'> | null {
+  const ran = new Set([...p.calls.keys()].flatMap((m) => [scopeOf(m), m.slice(0, m.lastIndexOf('.'))]));
+  const variables: TextVariable[] = [];
+  const ranges: NonNullable<View['ranges']> = [];
+  const weights = { positions: 0, loops: 0, undone: 0, built: 0 };
+  let quoted: Fact | null = null;
+  for (const v of all) {
+    if (v.shape !== 'text' || v.line > lastLine || !ran.has(v.scope)) continue;
+    const key = `${v.scope}#${v.name}`;
+    const pointers = v.indexes[0] ?? [];
+    const loops = v.facts.filter((f) => f.kind === 'characters').map((f) => ({ line: f.line, name: f.vars[0] }));
+    const builders = active.filter((e) => e.object.kind === 'text' && e.usage.names.has(key));
+    const undone = builders.some((e) => e.usage.removeOther > 0);
+    const built = builders.some((e) => e.usage.writes > 1);
+    if (pointers.length === 0 && loops.length === 0 && !undone && !built) continue;
+    variables.push({ scope: v.scope, name: v.name, pointers, loops });
+    weights.positions = Math.max(weights.positions, pointers.length);
+    if (loops.length > 0) weights.loops = 1;
+    if (undone) weights.undone = 1;
+    if (built) weights.built = 1;
+    for (const f of v.facts) {
+      if (f.kind === 'window') ranges.push({ of: key, first: f.vars[0], last: f.vars[1] });
+      if (f.kind === 'window' || f.kind === 'characters') quoted ??= f;
+    }
+  }
+  if (variables.length === 0) return null;
+  const main = variables.find((v) => v.pointers.length > 0) ?? variables[0];
+  const base = weights.positions > 0 ? 0.8 : weights.undone > 0 ? 0.7 : weights.loops > 0 ? 0.65 : 0.5;
+  const reason =
+    ranges.length > 0
+      ? `${ranges[0].first} and ${ranges[0].last} are the two ends of a window in ${main.name}`
+      : weights.positions > 0
+        ? `${main.pointers.slice(0, 3).join(' and ')} ${main.pointers.length > 1 ? 'are positions' : 'is a position'} in ${main.name}`
+        : weights.undone > 0
+          ? `Characters are added to ${main.name} and taken off again`
+          : weights.loops > 0
+            ? `The characters of ${main.name} are read one by one`
+            : `${main.name} is built up piece by piece`;
+  return {
+    kind: 'text',
+    title: [...new Set(variables.map((v) => v.name))].slice(0, 3).join(', '),
+    targets: [],
+    confidence: together(base, ranges.length > 0 ? 0.5 : 0, weights.positions > 1 ? 0.4 : 0),
+    reasons: quoted ? [reason, quote(quoted)] : [reason],
+    variables,
+    ranges,
+  };
 }
 
 /** The problem statement strengthens a view the code already suggests. */

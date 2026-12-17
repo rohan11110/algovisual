@@ -30,6 +30,8 @@ const RULES: [ViewKind, number, RegExp][] = [
   ['heap', 0.5, /\bk(th)? (largest|smallest|closest|most frequent)\b|\btop k\b/i],
   ['stack', 0.8, /\b(monotonic )?stacks?\b/i],
   ['stack', 0.5, /\b(valid |balanced )?(parentheses|brackets)\b/i],
+  ['text', 0.6, /\bpalindrom(e|es|ic)\b|\bsubstrings?\b|\banagrams?\b/i],
+  ['text', 0.4, /\bstrings?\b/i],
   ['queue', 0.7, /\bqueues?\b|\bfirst[- ]in[- ]first[- ]out\b|\bbreadth[- ]first\b/i],
   ['map', 0.5, /\bhash ?(map|table)\b|\bfrequenc(y|ies)\b|\banagrams?\b/i],
   ['matrix', 0.6, /\bmatrix\b|\b(rotate|transpose|spiral)\b/i],

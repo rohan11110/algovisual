@@ -7,6 +7,7 @@ import type { Value } from '../trace/types';
 /** What kind of picture a structure gets. Each has one renderer in src/renderers/registry.tsx. */
 export type ViewKind =
   | 'array'
+  | 'text'
   | 'matrix'
   | 'dp'
   | 'grid'
@@ -88,6 +89,16 @@ export interface Roles {
   matrix: boolean;
 }
 
+export interface TextVariable {
+  /** The method it is local to, or the class it is a field of. */
+  scope: string;
+  name: string;
+  /** Variables that hold a position in it. */
+  pointers: string[];
+  /** Loops over its characters that have no position variable: where they are, and the loop's variable. */
+  loops: { line: number; name: string }[];
+}
+
 export interface View {
   id: string;
   kind: ViewKind;
@@ -109,6 +120,10 @@ export interface View {
   back?: string | null;
   /** Recursive methods drawn by a recursion tree. */
   methods?: string[];
+  /** text: the variables drawn. A text is a value, not an object, in many languages, so it is followed by name. */
+  variables?: TextVariable[];
+  /** Windows: the positions from the value of `first` to that of `last`, both included. */
+  ranges?: { of: string; first: string; last: string }[];
   /** stack: which end of the stored sequence is the top. */
   top?: 'front' | 'back';
 }
@@ -123,7 +138,7 @@ export interface Classification {
 // ---------------------------------------------------------------------------------------------
 // Models: all a renderer gets to see for one step
 
-export type Mark = 'changed' | 'read' | 'current' | 'visited' | 'waiting' | 'path' | 'filled';
+export type Mark = 'changed' | 'read' | 'current' | 'visited' | 'waiting' | 'path' | 'filled' | 'window';
 
 export interface Cell {
   text: string;

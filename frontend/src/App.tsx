@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError, runAndWait } from './api';
 import { CodeEditor, type Marks } from './components/CodeEditor';
+import { Growth, useGrowth } from './components/Growth';
 import { Controls, SPEEDS } from './components/Controls';
 import { StatusBanner } from './components/StatusBanner';
 import { SmartView } from './components/SmartView';
@@ -11,8 +12,10 @@ import { buildProgram, defaultInput, detect, harnessKey, InputError, signature, 
 import { SAMPLES } from './samples';
 import { useAuth } from './site/auth';
 import { tracker } from './site/client';
+import { dropDraft, loadDraft, saveDraft, type Draft } from './site/drafts';
 import { ProblemBar } from './site/tracker/ProblemBar';
 import type { ProblemDetail } from './site/types';
+import { lineCounts, nextStop, stops, type Follow } from './trace/follow';
 import { buildSteps, shortMethod } from './trace/replay';
 import type { RunResult, RunStatus } from './trace/types';
 
@@ -28,6 +31,17 @@ const END_NOTES: Partial<Record<RunStatus, string>> = {
   timeout: 'Program stopped: time limit reached.',
   limit_exceeded: 'Program stopped: limit reached.',
 };
+
+const times = (n: number) => (n === 1 ? 'once' : `${n} times`);
+
+function fromSample(s: (typeof SAMPLES)[number]): Draft {
+  const h = detect(s.code);
+  return { code: s.code, inputs: { key: harnessKey(h), text: s.input ?? defaultInput(h) }, stdin: s.stdin, statement: '' };
+}
+
+function startOf(p: ProblemDetail, code: string): Draft {
+  return { code, inputs: { key: harnessKey(detect(code)), text: p.exampleInput }, stdin: '', statement: '' };
+}
 
 export default function App() {
   const [sampleName, setSampleName] = useState(DEFAULT_SAMPLE?.name ?? '');
@@ -50,6 +64,8 @@ export default function App() {
     return { key: harnessKey(h), text: DEFAULT_SAMPLE?.input ?? defaultInput(h) };
   });
   const [step, setStep] = useState(0);
+  // The line or variable picked to jump along.
+  const [follow, setFollow] = useState<Follow | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(SPEEDS[1].ms);
   const abortRef = useRef<AbortController | null>(null);
@@ -65,6 +81,46 @@ export default function App() {
   const [savedCode, setSavedCode] = useState<string | null>(null);
   const [solved, setSolved] = useState(false);
 
+  // Whose draft the editor's contents are: nothing is kept until that is known, or until something is typed.
+  const [home, setHome] = useState<{ owner: string | null; slug: string | null } | null>(null);
+  const [touched, setTouched] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [hasDraft, setHasDraft] = useState(false);
+  // Choosing an example also leaves the problem; its contents must not be replaced by the draft.
+  const keepContents = useRef(false);
+
+  const fill = (d: Draft, sample: string) => {
+    abortRef.current?.abort();
+    setSampleName(sample);
+    setCode(d.code);
+    setInputs(d.inputs);
+    setStdin(d.stdin);
+    setStatement(d.statement);
+    setResult(null);
+    setApiError(null);
+    setViewSource(null);
+    setPlaying(false);
+    setMode('edit');
+    setTouched(false);
+  };
+
+  useEffect(() => {
+    if (slug || !authKnown) return;
+    setHome({ owner: username, slug: null });
+    const d = loadDraft(username, null);
+    setHasDraft(d !== null);
+    setRestored(false);
+    if (keepContents.current) {
+      keepContents.current = false;
+      return;
+    }
+    // Typed before the session check came back: what is on screen is newer than any draft.
+    if (home === null && touched) return;
+    if (d) fill(d, '');
+    else if (home !== null && DEFAULT_SAMPLE) fill(fromSample(DEFAULT_SAMPLE), DEFAULT_SAMPLE.name);
+    // Only a change of problem or account may replace what is in the editor.
+  }, [slug, authKnown, username]);
+
   useEffect(() => {
     if (!slug) {
       setProblem(null);
@@ -78,20 +134,14 @@ export default function App() {
         const [p, mine] = await Promise.all([tracker.problem(slug), username ? tracker.progressOf(slug) : null]);
         if (!live) return;
         const start = mine?.code ?? p.template;
-        abortRef.current?.abort();
+        const draft = loadDraft(username, slug);
         setProblem(p);
         setProblemError(null);
         setSavedCode(mine?.code ?? null);
         setSolved(!!mine?.solved);
-        setSampleName('');
-        setStatement('');
-        setCode(start);
-        setInputs({ key: harnessKey(detect(start)), text: p.exampleInput });
-        setResult(null);
-        setApiError(null);
-        setViewSource(null);
-        setPlaying(false);
-        setMode('edit');
+        fill(draft ?? startOf(p, start), '');
+        setHome({ owner: username, slug });
+        setRestored(draft !== null && draft.code !== start);
       } catch (e) {
         if (live) setProblemError(e instanceof ApiError ? e.message : String(e));
       }
@@ -100,6 +150,27 @@ export default function App() {
       live = false;
     };
   }, [slug, authKnown, username]);
+
+  useEffect(() => {
+    if (!home || !touched) return;
+    const now: Draft = { code, inputs, stdin, statement };
+    if (home.slug) {
+      if (problem?.slug !== home.slug) return;
+      const start = startOf(problem, savedCode ?? problem.template);
+      if (code === start.code && inputs.text === start.inputs.text && !stdin && !statement) dropDraft(home.owner, home.slug);
+      else saveDraft(home.owner, home.slug, now);
+    } else {
+      saveDraft(home.owner, null, now);
+      setHasDraft(true);
+    }
+  }, [home, touched, problem, savedCode, code, inputs, stdin, statement]);
+
+  const discardDraft = () => {
+    if (!problem || !home) return;
+    dropDraft(home.owner, home.slug);
+    fill(startOf(problem, savedCode ?? problem.template), '');
+    setRestored(false);
+  };
 
   // Code without main (a LeetCode answer) is called with the input typed below the editor.
   const harness = useMemo(() => detect(code), [code]);
@@ -129,29 +200,40 @@ export default function App() {
     return () => clearTimeout(t);
   }, [playing, step, steps.length, speed]);
 
+  const growth = useGrowth(submitted, harness, inputText);
+  const hits = useMemo(() => lineCounts(steps, lastLine), [steps, lastLine]);
+  const followed = useMemo(() => (follow ? stops(events, steps, follow) : []), [events, steps, follow]);
+  const jump = (to: Follow, back = false) => {
+    const next = nextStop(to === follow ? followed : stops(events, steps, to), step, back);
+    if (next === null) return;
+    setFollow(to);
+    setPlaying(false);
+    setStep(next);
+  };
+
   const marks = useMemo<Marks>(() => {
     if (mode === 'view') {
-      return { next: steps[step]?.line ?? null, prev: step > 0 ? steps[step - 1].line : null, errors: [] };
+      return { next: steps[step]?.line ?? null, prev: step > 0 ? steps[step - 1].line : null, errors: [], hits };
     }
     if (result?.status === 'compile_error' && submitted === code) {
       return { next: null, prev: null, errors: result.compileErrors.map((e) => e.line) };
     }
     return { next: null, prev: null, errors: [] };
-  }, [mode, steps, step, result, submitted, code]);
+  }, [mode, steps, step, result, submitted, code, hits]);
 
   const pickSample = (name: string) => {
+    if (name === '') {
+      const d = loadDraft(username, null);
+      if (d) fill(d, '');
+      return;
+    }
     const s = SAMPLES.find((x) => x.name === name);
     if (!s) return;
-    if (slug) setParams({}, { replace: true });
-    setSampleName(name);
-    setStatement('');
-    setCode(s.code);
-    setStdin(s.stdin);
-    if (s.input !== undefined) setInputs({ key: harnessKey(detect(s.code)), text: s.input });
-    setResult(null);
-    setApiError(null);
-    setMode('edit');
-    setPlaying(false);
+    if (slug) {
+      keepContents.current = true;
+      setParams({}, { replace: true });
+    }
+    fill(fromSample(s), name);
   };
 
   const run = async () => {
@@ -183,6 +265,7 @@ export default function App() {
     setViewSource(source);
     setLastLine(last);
     setChosenView(null);
+    setFollow(null);
     try {
       const view = await runAndWait(source, needsInput ? '' : stdin, setRunStatus, ac.signal);
       const r = view.result;
@@ -223,7 +306,7 @@ export default function App() {
         <label className="sample-pick">
           <span>Example</span>
           <select value={sampleName} onChange={(e) => pickSample(e.target.value)} disabled={mode === 'running'}>
-            {sampleName === '' ? <option value="">Your code</option> : null}
+            {sampleName === '' || hasDraft ? <option value="">Your code</option> : null}
             {groups.map((g) => (
               <optgroup key={g} label={g}>
                 {SAMPLES.filter((s) => s.group === g).map((s) => (
@@ -260,6 +343,8 @@ export default function App() {
           solved={solved}
           onSolved={setSolved}
           signedIn={!!user}
+          restored={restored}
+          onDiscard={discardDraft}
         />
       ) : null}
 
@@ -270,10 +355,12 @@ export default function App() {
               value={mode === 'view' && viewSource !== null ? viewSource : code}
               onChange={(v) => {
                 setCode(v);
+                setTouched(true);
                 if (sampleName && v !== SAMPLES.find((s) => s.name === sampleName)?.code) setSampleName('');
               }}
               editable={mode === 'edit'}
               marks={marks}
+              onLine={mode === 'view' ? (line) => hits.has(line) && jump({ kind: 'line', line }) : undefined}
             />
           </div>
 
@@ -296,6 +383,23 @@ export default function App() {
                 speed={speed}
                 onSpeed={setSpeed}
               />
+              {follow && followed.length > 0 ? (
+                <div className="follow">
+                  <span role="status">
+                    {follow.kind === 'line' ? (
+                      <>Line {follow.line}: {followed.includes(step) ? `run ${followed.indexOf(step) + 1} of ${followed.length}` : `runs ${times(followed.length)}`}</>
+                    ) : (
+                      <><code>{follow.name}</code>: {followed.includes(step) ? `change ${followed.indexOf(step) + 1} of ${followed.length}` : `changes ${times(followed.length)}`}</>
+                    )}
+                  </span>
+                  <span className="spacer" />
+                  <button className="small" onClick={() => jump(follow, true)}>◀ Previous</button>
+                  <button className="small" onClick={() => jump(follow)}>Next ▶</button>
+                  <button className="link" onClick={() => setFollow(null)} aria-label="Stop following">✕</button>
+                </div>
+              ) : (
+                <div className="hint">Click a line, or a variable on the right, to jump to its next moment.</div>
+              )}
               <div className="notes">
                 {atEnd ? <div className="note end">{END_NOTES[result?.status ?? 'completed'] ?? 'Program finished.'}</div> : null}
                 {!atEnd && stepInfo?.method ? <div className="note where">In {shortMethod(stepInfo.method)}</div> : null}
@@ -315,7 +419,10 @@ export default function App() {
                 <span className="spacer" />
                 <button
                   className="link"
-                  onClick={() => setInputs({ key: inputKey, text: problem?.exampleInput ?? defaultInput(harness) })}
+                  onClick={() => {
+                    setInputs({ key: inputKey, text: problem?.exampleInput ?? defaultInput(harness) });
+                    setTouched(true);
+                  }}
                   disabled={mode !== 'edit'}
                 >
                   Example input
@@ -323,7 +430,10 @@ export default function App() {
               </div>
               <textarea
                 value={inputText}
-                onChange={(e) => setInputs({ key: inputKey, text: e.target.value })}
+                onChange={(e) => {
+                  setInputs({ key: inputKey, text: e.target.value });
+                  setTouched(true);
+                }}
                 rows={Math.min(8, Math.max(2, inputText.split('\n').length))}
                 spellCheck={false}
                 disabled={mode !== 'edit'}
@@ -345,7 +455,10 @@ export default function App() {
               <summary>Program input (stdin)</summary>
               <textarea
                 value={stdin}
-                onChange={(e) => setStdin(e.target.value)}
+                onChange={(e) => {
+                  setStdin(e.target.value);
+                  setTouched(true);
+                }}
                 placeholder="Text the program reads from System.in"
                 rows={3}
                 disabled={mode !== 'edit'}
@@ -358,7 +471,10 @@ export default function App() {
               <summary>Problem statement (optional){statement.trim() !== '' ? ' ✓' : ''}</summary>
               <textarea
                 value={statement}
-                onChange={(e) => setStatement(e.target.value)}
+                onChange={(e) => {
+                  setStatement(e.target.value);
+                  setTouched(true);
+                }}
                 placeholder="Paste what the problem asks, for example from LeetCode"
                 aria-label="Problem statement"
                 rows={4}
@@ -379,7 +495,15 @@ export default function App() {
           {apiError ? <div className="banner error">{apiError}</div> : null}
           {result ? <StatusBanner result={result} /> : null}
           {mode === 'view' && engine ? (
-            <SmartView engine={engine} played={current} at={steps[step]?.eventIndex ?? -1} chosen={chosenView} onChoose={setChosenView} />
+            <SmartView
+              engine={engine}
+              played={current} at={steps[step]?.eventIndex ?? -1} chosen={chosenView} onChoose={setChosenView}
+              onVariable={(name, frame) =>
+                jump(follow?.kind === 'variable' && follow.name === name && follow.frame === frame ? follow : { kind: 'variable', name, frame })
+              }
+              growth={<Growth state={growth} harness={harness} />}
+              followed={follow?.kind === 'variable' ? follow : null}
+            />
           ) : (
             <div className="placeholder">
               {mode === 'running' ? (

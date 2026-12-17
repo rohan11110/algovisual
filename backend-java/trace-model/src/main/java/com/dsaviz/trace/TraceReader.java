@@ -15,20 +15,22 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Reads the JSON-lines trace file the agent writes. Each line is either an event (has "seq") or a
- * marker (has "marker"): {"marker":"limit","limit":"steps"} or {"marker":"agentError","message":...}.
+ * marker (has "marker"): {"marker":"limit","limit":"steps"} or {"marker":"agentError","message":...}
+ * or, from a counting run, {"marker":"count","line":12,"steps":340}.
  */
 public final class TraceReader {
 
     /** Room for markers and the last event written just past the limit. */
     private static final long SLACK_BYTES = 256 * 1024;
 
-    public record ParsedTrace(List<JsonNode> events, String limit, List<String> agentErrors, boolean partialTail) {}
+    public record ParsedTrace(List<JsonNode> events, String limit, List<String> agentErrors, boolean partialTail,
+                              List<RunResult.LineCount> counts) {}
 
     private TraceReader() {}
 
     public static ParsedTrace read(Path file, long maxTraceBytes) throws IOException, TraceFormatException {
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-            return new ParsedTrace(List.of(), null, List.of(), false);
+            return new ParsedTrace(List.of(), null, List.of(), false, List.of());
         }
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             throw new TraceFormatException("trace is not a regular file");
@@ -51,6 +53,7 @@ public final class TraceReader {
         }
         List<JsonNode> events = new ArrayList<>();
         List<String> agentErrors = new ArrayList<>();
+        List<RunResult.LineCount> counts = new ArrayList<>();
         String limit = null;
         boolean partialTail = false;
         long lastSeq = 0;
@@ -80,6 +83,13 @@ public final class TraceReader {
                     JsonNode m = node.get("message");
                     String msg = m != null && m.isString() ? m.stringValue() : "unknown";
                     agentErrors.add(msg.length() > 500 ? msg.substring(0, 500) : msg);
+                } else if ("count".equals(marker)) {
+                    JsonNode l = node.get("line");
+                    JsonNode s = node.get("steps");
+                    if (l == null || !l.isInt() || s == null || !s.isIntegralNumber() || !s.canConvertToLong()) {
+                        throw new TraceFormatException("invalid count marker");
+                    }
+                    counts.add(new RunResult.LineCount(l.intValue(), s.longValue()));
                 } else {
                     throw new TraceFormatException("unknown marker");
                 }
@@ -88,7 +98,7 @@ public final class TraceReader {
             lastSeq = TraceValidator.validateEvent(node, lastSeq);
             events.add(node);
         }
-        return new ParsedTrace(events, limit, agentErrors, partialTail);
+        return new ParsedTrace(events, limit, agentErrors, partialTail, counts);
     }
 
     private static boolean endsWithNewline(Path file, long size) throws IOException {

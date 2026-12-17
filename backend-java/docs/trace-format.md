@@ -1,4 +1,4 @@
-# Trace format, version 2
+# Trace format, version 3
 
 `GET /api/v1/runs/{id}` returns the run, and when it has finished, its `result`:
 
@@ -9,7 +9,7 @@
   "createdAt": "2026-12-08T12:01:44Z",
   "finishedAt": "2026-12-08T12:01:46Z",
   "result": {
-    "version": 2,
+    "version": 3,
     "status": "completed",
     "truncated": false,
     "limit": null,
@@ -21,7 +21,8 @@
     "events": [ ... ],
     "warnings": [],
     "timing": { "compileMs": 421, "runMs": 126 },
-    "analysis": { ... }
+    "analysis": { ... },
+    "counts": []
   }
 }
 ```
@@ -35,6 +36,7 @@
 | `compileErrors` | `[{ "line", "column", "message" }]` with `compile_error` |
 | `error` | With `runtime_error`: the uncaught exception `{ "type": "java.lang.ArithmeticException", "message": "/ by zero" }` |
 | `analysis` | What static analysis of the source found (see below), or `null` when the code did not compile or could not be analyzed |
+| `counts` | Only for a counting run (see below): `[{ "line", "steps" }]`. Otherwise empty. |
 | `stdout`, `stderr` | Process output, each capped at 64 KB (a warning says when it was cut) |
 
 ## Events
@@ -152,8 +154,22 @@ Each fact has a `kind`, a `line`, the source `text` it was read from, and `vars`
 | `halving` | The search range is halved | middle, low, high |
 | `swap` | Elements are moved within it | the indexes |
 | `compare` | Elements are compared | the indexes |
+| `window` | The size of a range that includes both ends is computed (`right - left + 1`), where `left` is moved along | first position, last position |
+| `characters` | A loop goes over `s.toCharArray()`; its reads appear as `reads` of an array no variable holds | the loop's variable |
 
-## Known limits of version 2
+For a `text`, `indexes` holds the variables used as positions in `charAt`, `substring`, `deleteCharAt`
+and similar calls. Reading a character of a string is not an event.
+
+## Counting runs
+
+`POST /api/v1/runs` with `"mode": "count"` runs the program in the same sandbox without recording
+events. It counts steps: a step is a line that runs, or a loop going round. `counts` gives them per line of
+`main`, for the code called from that line. A main method that calls a solution once per input size,
+each on its own line, measures all sizes in one run. Lines of `main` that did not finish are left out, so a
+run that fails, times out or reaches 20 million steps still reports the sizes before that. Work inside JDK
+calls (`Arrays.sort`, `substring`) is not counted.
+
+## Known limits of version 3
 
 - Loops and branches are not events. The frontend derives them from the order of `line` events and the
   line ranges in `analysis`. Whether a condition held is left open when its body is on the same line.

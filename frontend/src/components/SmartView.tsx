@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { CONFIDENT } from '../engine/classify';
 import { label } from '../engine/naming';
 import { project, type Engine } from '../engine/models';
@@ -16,17 +16,23 @@ interface Props {
   /** A view's id, 'memory', or null for the one the engine chose. */
   chosen: string | null;
   onChoose: (id: string) => void;
+  /** A variable of the running call was picked. */
+  onVariable: (name: string, frame: string) => void;
+  followed: { name: string; frame: string } | null;
+  /** The panel that measures how the work grows with the input. */
+  growth: ReactNode;
 }
 
 const MEMORY = 'memory';
+const GROWTH = 'growth';
 const MAX_BESIDE = 3;
 
 const sure = (c: number) => (c >= 0.85 ? 'High' : c >= 0.7 ? 'Good' : c >= CONFIDENT ? 'Fair' : 'Low');
 
 /** The picture the engine chose for this program, the structures around it, and the memory view. */
-export function SmartView({ engine, played, at, chosen, onChoose }: Props) {
+export function SmartView({ engine, played, at, chosen, onChoose, onVariable, followed, growth }: Props) {
   const { views, primary } = engine.classification;
-  const active = chosen === MEMORY || views.some((v) => v.id === chosen) ? chosen! : (primary ?? MEMORY);
+  const active = chosen === MEMORY || chosen === GROWTH || views.some((v) => v.id === chosen) ? chosen! : (primary ?? MEMORY);
   const view = views.find((v) => v.id === active);
   const beside = view ? views.filter((v) => v !== view && v.confidence >= CONFIDENT && v.kind !== 'recursion').slice(0, MAX_BESIDE) : [];
 
@@ -37,9 +43,12 @@ export function SmartView({ engine, played, at, chosen, onChoose }: Props) {
           <Tab key={v.id} on={v.id === active} onClick={() => onChoose(v.id)} name={REGISTRY[v.kind].name} title={v.title} best={v.id === primary} />
         ))}
         <Tab on={active === MEMORY} onClick={() => onChoose(MEMORY)} name="Memory" title="stack and objects" best={primary === null} />
+        <Tab on={active === GROWTH} onClick={() => onChoose(GROWTH)} name="Complexity" title="work by input size" best={false} />
       </div>
 
-      {view ? (
+      {active === GROWTH ? (
+        growth
+      ) : view ? (
         <>
           <details className="why">
             <summary>
@@ -61,7 +70,7 @@ export function SmartView({ engine, played, at, chosen, onChoose }: Props) {
                 ))}
               </div>
             ) : null}
-            <Variables state={played.scoped} changes={played.changes} />
+            <Variables state={played.scoped} changes={played.changes} onPick={onVariable} followed={followed} />
           </div>
         </>
       ) : (
@@ -100,7 +109,7 @@ function Stage({ engine, view, played, at, main }: { engine: Engine; view: View;
         <span className="stage-title">{view.title}</span>
         {main ? (
           <span className="marks-legend">
-            {Object.entries(legend).filter(([m]) => m !== 'path' || recursive).map(([m, text]) => (
+            {Object.entries(legend).filter(([m]) => (m !== 'path' || recursive) && (m !== 'window' || !!view.ranges?.length)).map(([m, text]) => (
               <span key={m}>
                 <span className={`swatch ${m}`} /> {text}
               </span>
@@ -114,7 +123,17 @@ function Stage({ engine, view, played, at, main }: { engine: Engine; view: View;
 }
 
 /** Where the program is, and the plain variables of the method that is running. */
-function Variables({ state, changes }: { state: ProgramState; changes: StepChanges }) {
+function Variables({
+  state,
+  changes,
+  onPick,
+  followed,
+}: {
+  state: ProgramState;
+  changes: StepChanges;
+  onPick: Props['onVariable'];
+  followed: Props['followed'];
+}) {
   const frame = state.stack[state.stack.length - 1];
   if (!frame) return null;
   const locals = visibleLocals(frame, state).filter(([name]) => name !== 'this');
@@ -128,9 +147,15 @@ function Variables({ state, changes }: { state: ProgramState; changes: StepChang
       <div className="vars">
         {locals.length === 0 ? <span className="stage-empty">none yet</span> : null}
         {locals.map(([name, v]) => (
-          <span key={name} className={changes.locals.has(`${frame.id}:${name}`) ? 'var changed' : 'var'}>
+          <button
+            key={name}
+            className={changes.locals.has(`${frame.id}:${name}`) ? 'var changed' : 'var'}
+            title={`Go to the next change of ${name}`}
+            aria-pressed={followed?.name === name && followed.frame === frame.id}
+            onClick={() => onPick(name, frame.id)}
+          >
             {name} = <b>{v === null ? 'null' : label(state, v)}</b>
-          </span>
+          </button>
         ))}
       </div>
     </section>

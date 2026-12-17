@@ -82,6 +82,12 @@ final class SourceAnalyzer {
         final Set<Element> callees = new HashSet<>();
         final List<MethodInvocationTree> selfCalls = new ArrayList<>();
         boolean selfCallInLoop;
+        /** Variables changed with ++ or --. */
+        final Set<Element> stepped = new HashSet<>();
+        /** Which arrays and texts an integer variable indexes in this method. */
+        final Map<Element, Set<VarInfo>> indexed = new LinkedHashMap<>();
+        /** last - first, perhaps + 1: possibly the size of a range between two positions. */
+        final List<BinaryTree> differences = new ArrayList<>();
     }
 
     private SourceAnalyzer(JavacTask task, CompilationUnitTree unit) {
@@ -197,6 +203,16 @@ final class SourceAnalyzer {
             }
 
             @Override
+            public Void visitUnary(UnaryTree t, MethodFacts m) {
+                boolean steps = switch (t.getKind()) {
+                    case PREFIX_INCREMENT, PREFIX_DECREMENT, POSTFIX_INCREMENT, POSTFIX_DECREMENT -> true;
+                    default -> false;
+                };
+                if (m != null && steps && variable(t.getExpression()) instanceof Element e) m.stepped.add(e);
+                return super.visitUnary(t, m);
+            }
+
+            @Override
             public Void visitMethodInvocation(MethodInvocationTree t, MethodFacts m) {
                 if (m != null && symbols.get(t) instanceof ExecutableElement callee) {
                     m.callees.add(callee);
@@ -295,6 +311,7 @@ final class SourceAnalyzer {
             @Override
             public Void visitMethodInvocation(MethodInvocationTree t, List<ExpressionTree> conds) {
                 recordAccess(m, t);
+                textCall(m, t);
                 collectionCall(m, t);
                 return super.visitMethodInvocation(t, conds);
             }
@@ -314,12 +331,14 @@ final class SourceAnalyzer {
             @Override
             public Void visitBinary(BinaryTree t, List<ExpressionTree> conds) {
                 if (isComparison(t.getKind())) compare(m, t);
+                if (t.getKind() == Tree.Kind.MINUS || t.getKind() == Tree.Kind.PLUS) m.differences.add(t);
                 return super.visitBinary(t, conds);
             }
 
             @Override
             public Void visitEnhancedForLoop(EnhancedForLoopTree t, List<ExpressionTree> conds) {
                 neighbourLoop(m, t);
+                characterLoop(t);
                 return super.visitEnhancedForLoop(t, conds);
             }
 
@@ -333,6 +352,7 @@ final class SourceAnalyzer {
                 return null;
             }
         }.scan(m.tree.getBody(), List.of());
+        for (BinaryTree t : m.differences) rangeSize(m, t);
         gridRules(m);
         matrixGraphRule(m);
     }
@@ -347,10 +367,75 @@ final class SourceAnalyzer {
             while (v.indexes.size() <= d) v.indexes.add(new LinkedHashSet<>());
             for (Element e : integersIn(a.index().get(d))) {
                 v.indexes.get(d).add(e.getSimpleName().toString());
+                if (d == 0) m.indexed.computeIfAbsent(e, k -> new LinkedHashSet<>()).add(v);
                 if (d > 0 || !v.shape.equals("array")) continue;
                 for (ExpressionTree def : m.defs.getOrDefault(e, List.of())) halvingOrHeap(m, v, e, def, t);
             }
             if (d == 0 && v.shape.equals("array")) halvingOrHeap(m, v, null, a.index().get(d), t);
+        }
+    }
+
+    /** Methods of a text that take positions in it. */
+    private static final Set<String> TEXT_POSITIONS = Set.of("charAt", "codePointAt", "substring", "subSequence",
+            "setCharAt", "deleteCharAt", "delete", "insert");
+
+    /** s.charAt(i), s.substring(i, j), sb.deleteCharAt(i): i and j are positions in the text. */
+    private void textCall(MethodFacts m, MethodInvocationTree t) {
+        if (!(t.getMethodSelect() instanceof MemberSelectTree select)) return;
+        String name = select.getIdentifier().toString();
+        if (!TEXT_POSITIONS.contains(name)) return;
+        Element base = variable(select.getExpression());
+        VarInfo v = base == null ? null : vars.get(base);
+        if (v == null || !v.shape.equals("text")) return;
+        int positions = name.equals("insert") || name.equals("setCharAt") ? 1 : 2;
+        for (ExpressionTree arg : t.getArguments().subList(0, Math.min(positions, t.getArguments().size()))) {
+            if (v.indexes.isEmpty()) v.indexes.add(new LinkedHashSet<>());
+            Element e = position(arg);
+            if (e == null) continue;
+            v.indexes.getFirst().add(e.getSimpleName().toString());
+            m.indexed.computeIfAbsent(e, k -> new LinkedHashSet<>()).add(v);
+        }
+    }
+
+    /** The variable that is a position in i, i + 1, i++ and start + length; none in n - 1 - i or 2 * i. */
+    private Element position(ExpressionTree x) {
+        ExpressionTree e = strip(x);
+        if (e instanceof UnaryTree u) return variable(u.getExpression());
+        if (e instanceof BinaryTree b && (b.getKind() == Tree.Kind.PLUS || b.getKind() == Tree.Kind.MINUS)) {
+            if (b.getKind() == Tree.Kind.MINUS && !integersIn(b.getRightOperand()).isEmpty()) return null;
+            Element left = position(b.getLeftOperand());
+            return left != null || b.getKind() == Tree.Kind.MINUS ? left : position(b.getRightOperand());
+        }
+        Element v = variable(e);
+        return v != null && isInteger(v.asType()) ? v : null;
+    }
+
+    /** for (char c : s.toCharArray()) */
+    private void characterLoop(EnhancedForLoopTree t) {
+        if (strip(t.getExpression()) instanceof MethodInvocationTree call && call.getMethodSelect() instanceof MemberSelectTree s
+                && s.getIdentifier().contentEquals("toCharArray") && variable(s.getExpression()) instanceof Element base
+                && vars.get(base) instanceof VarInfo v && v.shape.equals("text")) {
+            String name = t.getVariable().getName().toString();
+            fact(v, "characters", line(t), name + " : " + t.getExpression(), List.of(name));
+        }
+    }
+
+    /**
+     * right - left, where right is a position and left is moved along by the method: left is a position too, the start
+     * of a range that ends at right. With + 1 the range includes both: a window.
+     */
+    private void rangeSize(MethodFacts m, BinaryTree t) {
+        boolean window = t.getKind() == Tree.Kind.PLUS;
+        if (window && !isLiteral(t.getRightOperand(), 1)) return;
+        if (!((window ? strip(t.getLeftOperand()) : t) instanceof BinaryTree minus) || minus.getKind() != Tree.Kind.MINUS) return;
+        Element last = variable(minus.getLeftOperand());
+        Element first = variable(minus.getRightOperand());
+        if (last == null || first == null || last.equals(first) || first.getKind() != ElementKind.LOCAL_VARIABLE || !isInteger(first.asType())) return;
+        if (!m.stepped.contains(first) && m.defs.getOrDefault(first, List.of()).size() < 2) return;
+        for (VarInfo v : List.copyOf(m.indexed.getOrDefault(last, Set.of()))) {
+            if (!v.shape.equals("text") && !v.shape.equals("array")) continue;
+            v.indexes.getFirst().add(first.getSimpleName().toString());
+            if (window) fact(v, "window", line(t), t.toString(), List.of(first.getSimpleName().toString(), last.getSimpleName().toString()));
         }
     }
 

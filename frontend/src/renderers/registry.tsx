@@ -19,7 +19,8 @@ export interface Renderer {
 const CELLS: Renderer['legend'] = { changed: 'just written', read: 'just read' };
 
 export const REGISTRY: Record<ViewKind, Renderer> = {
-  array: { name: 'Array', legend: CELLS },
+  array: { name: 'Array', legend: { window: 'in the window', ...CELLS } },
+  text: { name: 'String', legend: { window: 'in the window', read: 'just read', changed: 'just added' } },
   matrix: { name: 'Matrix', legend: CELLS },
   dp: { name: 'DP table', legend: { ...CELLS, filled: 'filled in' } },
   grid: { name: 'Grid traversal', legend: { current: 'cell looked at', path: 'open calls', waiting: 'waiting', visited: 'visited', changed: 'just written', read: 'just read' } },

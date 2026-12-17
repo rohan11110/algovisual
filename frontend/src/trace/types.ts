@@ -1,4 +1,4 @@
-// Trace format version 2. See backend-java/docs/trace-format.md.
+// Trace format version 3. See backend-java/docs/trace-format.md.
 
 export type RunStatus =
   | 'queued'
@@ -87,6 +87,8 @@ export interface RunResult {
   timing: { compileMs: number; runMs: number };
   /** What static analysis found in the source; null if it was not available. */
   analysis?: CodeAnalysis | null;
+  /** For a counting run: steps done from each line of main that finished. */
+  counts?: { line: number; steps: number }[];
 }
 
 export type Shape =
@@ -94,7 +96,8 @@ export type Shape =
   | 'deque' | 'heap' | 'map' | 'set' | 'node' | 'object';
 
 export type FactKind =
-  | 'recurrence' | 'memo' | 'neighbours' | 'adjacency' | 'edgeList' | 'visited' | 'heapIndex' | 'halving' | 'swap' | 'compare';
+  | 'recurrence' | 'memo' | 'neighbours' | 'adjacency' | 'edgeList' | 'visited' | 'heapIndex' | 'halving' | 'swap' | 'compare'
+  | 'window' | 'characters';
 
 /** How the code uses a variable. What `vars` holds depends on the kind: see trace-format.md. */
 export interface Fact {

@@ -24,7 +24,7 @@ public class RunController {
 
     private static final Pattern RUN_ID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
-    public record SubmitRequest(String code, String stdin) {}
+    public record SubmitRequest(String code, String stdin, String mode) {}
 
     public record SubmitResponse(String id, String status) {}
 
@@ -52,7 +52,11 @@ public class RunController {
             throw new ApiException(HttpStatus.CONTENT_TOO_LARGE, "stdin_too_large",
                     "stdin is limited to " + limits.maxStdinBytes() / 1024 + " KB");
         }
-        String id = runs.submit(new RunRequest(body.code(), stdin));
+        String mode = body.mode() == null ? RunRequest.TRACE : body.mode();
+        if (!mode.equals(RunRequest.TRACE) && !mode.equals(RunRequest.COUNT)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_request", "\"mode\" must be \"trace\" or \"count\"");
+        }
+        String id = runs.submit(new RunRequest(body.code(), stdin, mode));
         return ResponseEntity.accepted()
                 .location(URI.create("/api/v1/runs/" + id))
                 .body(new SubmitResponse(id, "queued"));

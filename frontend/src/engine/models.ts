@@ -10,7 +10,7 @@ import { layoutForest, layoutGraph, type TreeInput } from './layout';
 import { label, nameOf, scopeOf } from './naming';
 import { liveObjects, profile, type Profile } from './profile';
 import { follow } from './shapes';
-import type { Cell, ChainModel, Classification, EntriesModel, GraphModel, Mark, Model, SequenceModel, TableModel, TablesModel, TreeModel, TreeNodeModel, View } from './types';
+import type { Cell, ChainModel, Classification, EntriesModel, GraphModel, Mark, Model, SequenceModel, TableModel, TablesModel, TextVariable, TreeModel, TreeNodeModel, View } from './types';
 
 interface Call {
   id: string;
@@ -32,6 +32,8 @@ interface Timeline {
   walks: Map<string, { at: number; from: string | null; to: string }[]>;
   /** Per node-structure view: when a variable of a frame came to hold a node. */
   visits: Map<string, { at: number; node: string; frame: string }[]>;
+  /** Reads of the unnamed copy that a loop over the characters of a text goes through. */
+  characters: { at: number; object: string; index: number; frame: string; line: number }[];
   graphs: Map<string, { at: Map<string, { x: number; y: number }>; width: number; height: number; directed: boolean }>;
 }
 
@@ -67,7 +69,7 @@ function frameIn(state: ProgramState, scope: string): Frame | undefined {
 
 function buildTimeline(result: RunResult, c: Classification, p: Profile): Timeline {
   const state = emptyState();
-  const t: Timeline = { written: new Map(), started: new Map(), calls: [], callLayout: null, walks: new Map(), visits: new Map(), graphs: new Map() };
+  const t: Timeline = { written: new Map(), started: new Map(), calls: [], callLayout: null, walks: new Map(), visits: new Map(), characters: [], graphs: new Map() };
   const recursion = c.views.find((v) => v.kind === 'recursion');
   const methods = new Set(recursion?.methods ?? []);
   const graphs = c.views.filter((v) => v.kind === 'graph' && v.roles);
@@ -96,7 +98,7 @@ function buildTimeline(result: RunResult, c: Classification, p: Profile): Timeli
           const call: Call = { id: e.frame, parent: parent?.id ?? null, text: '', from: at, to: Infinity, result: null };
           open.set(e.frame, call);
           t.calls.push(call);
-          args.set(e.frame, { method: e.method, values: Object.entries(e.args ?? {}).map(([k, v]) => [k, v, label(state, v)]) });
+          args.set(e.frame, { method: e.method, values: Object.entries(e.args ?? {}).map(([k, v]) => [k, v, spoken(state, v)]) });
         }
         for (const g of graphs) {
           const r = g.roles!;
@@ -134,6 +136,14 @@ function buildTimeline(result: RunResult, c: Classification, p: Profile): Timeli
       case 'op':
         if (e.args.length > 0) lastKey.set(e.id, label(state, e.args[0]));
         break;
+      case 'reads': {
+        const f = topFrame(state);
+        for (const [object, index] of f ? e.cells : []) {
+          if (state.heap.get(object)?.className !== 'char[]' || p.usage.get(object)?.names.size) continue;
+          t.characters.push({ at, object, index, frame: f!.id, line: f!.line });
+        }
+        break;
+      }
       case 'arrayWrite': {
         const key = `${e.id}:${e.index}`;
         if (!t.written.has(key)) t.written.set(key, at);
@@ -157,6 +167,12 @@ function buildTimeline(result: RunResult, c: Classification, p: Profile): Timeli
     t.graphs.set(g.id, { ...layoutGraph(nodes, edges.map((e) => [e.from, e.to]), directed), directed });
   }
   return t;
+}
+
+/** Text is quoted, so that an empty one or a bracket can be told from the call's own. */
+function spoken(state: ProgramState, v: Value): string {
+  const text = typeof v === 'string' || (isRef(v) && state.heap.get(v.ref)?.kind === 'text');
+  return text ? `"${label(state, v)}"` : label(state, v);
 }
 
 /** "fib(3)": the arguments that tell calls apart. Those that never change, and big structures, are left out. */
@@ -195,6 +211,8 @@ export function project(engine: Engine, view: View, played: Played, at: number):
   switch (view.kind) {
     case 'array':
       return arrays(c, view);
+    case 'text':
+      return texts(c, view);
     case 'dp':
     case 'matrix':
     case 'grid':
@@ -227,9 +245,8 @@ function present(c: Context, view: View): HeapObject[] {
 }
 
 /** Integer variables of the running frame that point into a dimension. */
-function pointersInto(state: ProgramState, names: string[] | undefined, length: number): Record<number, string[]> {
+function pointersInto(state: ProgramState, names: string[] | undefined, length: number, frame = topFrame(state)): Record<number, string[]> {
   const out: Record<number, string[]> = {};
-  const frame = topFrame(state);
   if (!frame) return out;
   const self = frame.locals.get('this');
   const fields = self && isRef(self) ? state.heap.get(self.ref)?.fields : undefined;
@@ -256,18 +273,87 @@ function arrays(c: Context, view: View): TablesModel {
   const shown = [...all].sort((a, b) => Number(held.has(b.id)) - Number(held.has(a.id))).slice(0, 6);
   return {
     type: 'tables',
-    tables: shown.map((o) => ({
-      type: 'table',
-      name: nameOf(state, o.id),
-      rows: [o.values.slice(0, MAX_CELLS * 2).map((v, i) => cellOf(c, o.id, i, v))],
-      rowPointers: {},
-      colPointers: held.has(o.id) || all.length === 1 || !frame ? pointersInto(state, view.pointers[0], o.values.length) : {},
-      flat: true,
-      tint: false,
-      caption: null,
-      clipped: o.length > MAX_CELLS * 2,
-    })),
+    tables: shown.map((o) => {
+      const w = held.has(o.id) ? windowIn(frame, view, o.id) : null;
+      return {
+        type: 'table',
+        name: nameOf(state, o.id),
+        rows: [o.values.slice(0, MAX_CELLS * 2).map((v, i) => cellOf(c, o.id, i, v, inWindow(w, i)))],
+        rowPointers: {},
+        colPointers: held.has(o.id) || all.length === 1 || !frame ? pointersInto(state, view.pointers[0], o.values.length) : {},
+        flat: true,
+        tint: false,
+        caption: w ? `The window holds ${count(w, 'element')}` : null,
+        clipped: o.length > MAX_CELLS * 2,
+      };
+    }),
   };
+}
+
+type Range = { from: number; to: number };
+
+/** The positions between the two ends of a window, if the code has set both. */
+function windowIn(frame: Frame | undefined, view: View, of: string): Range | null {
+  for (const r of view.ranges ?? []) {
+    const from = r.of === of ? frame?.locals.get(r.first) : undefined;
+    const to = frame?.locals.get(r.last);
+    if (typeof from === 'number' && typeof to === 'number' && from >= 0 && from <= to) return { from, to };
+  }
+  return null;
+}
+
+const inWindow = (w: Range | null, i: number): Mark[] => (w && i >= w.from && i <= w.to ? ['window'] : []);
+const count = (w: Range, what: string) => `${w.to - w.from + 1} ${what}${w.to === w.from ? '' : 's'}`;
+
+/** The texts of the innermost call that has any, with the positions its variables hold. */
+function texts(c: Context, view: View): TablesModel {
+  const { scoped: state, reads, events } = c.played;
+  const valueIn = (frame: Frame, v: TextVariable): Value | undefined => {
+    if (scopeOf(frame.method) === v.scope) return frame.locals.get(v.name);
+    const self = frame.locals.get('this');
+    const o = self && isRef(self) ? state.heap.get(self.ref) : undefined;
+    return o?.className === v.scope ? o.fields.get(v.name) : state.statics.get(`${v.scope}.${v.name}`);
+  };
+  for (let f = state.stack.length - 1; f >= 0; f--) {
+    const frame = state.stack[f];
+    const tables = view.variables!.flatMap((v): TableModel[] => {
+      const value = valueIn(frame, v);
+      const object = value !== undefined && isRef(value) ? state.heap.get(value.ref) : undefined;
+      const text = typeof value === 'string' ? value : object?.kind === 'text' ? object.text : null;
+      if (text === null) return [];
+      const colPointers = pointersInto(state, v.pointers, text.length, frame);
+      const marks = new Map<number, Mark[]>();
+      const mark = (i: number, m: Mark) => marks.set(i, [...(marks.get(i) ?? []), m]);
+      const w = windowIn(frame, view, `${v.scope}#${v.name}`);
+      for (let i = w?.from ?? 0; w && i <= w.to; i++) mark(i, 'window');
+      for (const loop of v.loops) {
+        const lines = c.engine.result.analysis?.loops.find((l) => l.startLine === loop.line);
+        if (!lines || frame.line < lines.startLine || frame.line > lines.endLine) continue;
+        const last = c.engine.timeline.characters.findLast((r) => r.at <= c.at && r.frame === frame.id && r.line === loop.line);
+        const copy = last && state.heap.get(last.object);
+        if (!copy || copy.values.length !== text.length || label(state, copy.values[last.index]) !== text[last.index]) continue;
+        (colPointers[last.index] ??= []).push(loop.name);
+        if (reads.some(([id, i]) => id === last.object && i === last.index)) mark(last.index, 'read');
+      }
+      const change = events.find((e) => e.op === 'change' && object && e.object === object.id && typeof e.before === 'string');
+      if (change) for (let i = 0; i < text.length; i++) if ((change.before as string)[i] !== text[i]) mark(i, 'changed');
+      return [
+        {
+          type: 'table',
+          name: v.name,
+          rows: [text.slice(0, MAX_CELLS * 2).split('').map((ch, i) => ({ text: ch === ' ' ? '␣' : ch, marks: marks.get(i) ?? [] }))],
+          rowPointers: {},
+          colPointers,
+          flat: true,
+          tint: false,
+          caption: w && w.to < text.length ? `The window holds ${count(w, 'character')}: "${text.slice(w.from, w.to + 1)}"` : null,
+          clipped: text.length > MAX_CELLS * 2,
+        },
+      ];
+    });
+    if (tables.length > 0) return { type: 'tables', tables };
+  }
+  return { type: 'tables', tables: [] };
 }
 
 function table(c: Context, view: View): TablesModel {

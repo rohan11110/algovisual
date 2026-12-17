@@ -9,6 +9,8 @@ const dir = join(__dirname, 'examples');
 
 const EXPECTED: Record<string, string> = {
   TwoSum: '[0, 1]\n',
+  LongestSubstring: '3\n',
+  ValidPalindrome: 'true\n',
   ReverseLinkedList: '[5, 4, 3, 2, 1]\n',
   MaxDepthBinaryTree: '3\n',
   NumberOfIslands: '3\n',

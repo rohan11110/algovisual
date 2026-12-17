@@ -44,6 +44,58 @@ class SourceAnalyzerTest {
     }
 
     @Test
+    void findsThePositionsAndWindowsOfATextOrArray() throws Exception {
+        CodeAnalysis window = method("""
+                static int f(String s) {
+                    Map<Character, Integer> last = new HashMap<>();
+                    int best = 0, left = 0;
+                    for (int r = 0; r < s.length(); r++) {
+                        char c = s.charAt(r);
+                        if (last.containsKey(c)) left = Math.max(left, last.get(c) + 1);
+                        last.put(c, r);
+                        best = Math.max(best, r - left + 1);
+                    }
+                    return best;
+                }""");
+        Variable s = variable(window, "Main.f", "s");
+        assertEquals("text", s.shape());
+        assertEquals(List.of(List.of("r", "left")), s.indexes());
+        assertEquals(List.of("window"), kinds(s));
+        assertEquals(List.of("left", "r"), s.facts().getFirst().vars());
+
+        CodeAnalysis sum = method("""
+                static int f(int[] nums, int k) {
+                    int sum = 0, best = 0, start = 0;
+                    for (int i = 0; i < nums.length; i++) {
+                        sum += nums[i];
+                        while (sum > k) sum -= nums[start++];
+                        best = Math.max(best, i - start + 1);
+                        if (i - k + 1 > 0) best++;
+                    }
+                    return best;
+                }""");
+        assertEquals(List.of("start", "i"), variable(sum, "Main.f", "nums").facts().stream()
+                .filter(f -> f.kind().equals("window")).findFirst().orElseThrow().vars());
+        assertEquals(List.of(List.of("i", "start")), variable(sum, "Main.f", "nums").indexes(), "k never moves: not a position");
+
+        CodeAnalysis ends = method("""
+                static boolean f(String s, StringBuilder sb, int count, int mirrored) {
+                    int l = 0, r = s.length() - 1;
+                    while (l < r) if (s.charAt(l++) != s.charAt(r--)) return false;
+                    String part = s.substring(l, r + 1) + s.substring(l, l + count) + s.charAt(s.length() - 1 - mirrored);
+                    sb.insert(r, l);
+                    for (char c : part.toCharArray()) l += c;
+                    return true;
+                }""");
+        assertEquals(List.of(List.of("l", "r")), variable(ends, "Main.f", "s").indexes());
+        assertEquals(List.of(), variable(ends, "Main.f", "s").facts());
+        assertEquals(List.of(List.of("r")), variable(ends, "Main.f", "sb").indexes());
+        Fact characters = variable(ends, "Main.f", "part").facts().getFirst();
+        assertEquals("characters", characters.kind());
+        assertEquals(List.of("c"), characters.vars());
+    }
+
+    @Test
     void tellsTheUsesOfATwoDimensionalArrayApart() throws Exception {
         CodeAnalysis table = method("""
                 static int f(int n) {
