@@ -16,7 +16,7 @@ export const CONFIDENT = 0.55;
 
 /** How much a kind of view tells about an algorithm, when several fit equally well. */
 const SALIENCE: Record<ViewKind, number> = {
-  graph: 1, grid: 1, dp: 1, tree: 0.97, linkedList: 0.97, heap: 0.93, recursion: 0.9, matrix: 0.85,
+  graph: 1, grid: 1, dp: 1, tree: 0.97, linkedList: 0.97, heap: 0.93, unionFind: 1, segmentTree: 1, fenwick: 1, recursion: 0.9, matrix: 0.85, bits: 0.85,
   text: 0.83, array: 0.82, stack: 0.8, map: 0.8, queue: 0.78, set: 0.6, list: 0.6,
 };
 
@@ -173,12 +173,64 @@ export function classify(
     });
   }
 
+  // ---- trees kept in an array (or map): the code says how to get from a place to its parent or children ----
+  const inArray = new Map<string, View>();
+  for (const e of active) {
+    if (e.name === '' || e.usage.contained || !['array', 'list', 'map'].includes(e.object.kind) || isGrid2d(e.object, p)) continue;
+    const id = e.object.id;
+    const climb = e.facts('parentLink');
+    const pair = e.facts('childPair');
+    const steps = e.facts('lowbit');
+    const up = steps.find((f) => f.vars[1] === 'up');
+    if (climb.length > 0) {
+      const self = climb.some((f) => f.vars[1] === 'self');
+      inArray.set(id, add({
+        kind: 'unionFind',
+        title: e.name,
+        targets: [id],
+        confidence: self ? 0.92 : 0.8,
+        reasons: [`${climb[0].vars[0]} moves to ${e.name}[${climb[0].vars[0]}] until it reaches a root, which ${self ? 'points to itself' : 'holds a negative number'}: groups stored as trees`, quote(climb[0])],
+        pointers: e.pointers,
+        climbers: [...new Set(climb.map((f) => f.vars[0]))],
+      }));
+    } else if (pair.length > 0) {
+      const base = pair[0].vars[1] === '0' ? 0 : 1;
+      inArray.set(id, add({
+        kind: 'segmentTree',
+        title: e.name,
+        targets: [id],
+        confidence: 0.93,
+        reasons: [`Each entry of ${e.name} is made from the entries at ${base === 1 ? '2i and 2i + 1' : '2i + 1 and 2i + 2'}: a segment tree stored in an array`, quote(pair[0])],
+        pointers: e.pointers,
+        base,
+        spans: e.facts('nodeRange').map((f) => ({ method: f.vars[0], node: f.vars[1], lo: f.vars[2], hi: f.vars[3], open: f.vars[4] === 'open' })),
+      }));
+    } else if (up) {
+      inArray.set(id, add({
+        kind: 'fenwick',
+        title: e.name,
+        targets: [id],
+        confidence: 0.93,
+        reasons: [`Positions in ${e.name} move by their lowest set bit: a Fenwick tree (binary indexed tree)`, quote(up)],
+        pointers: e.pointers,
+        base: up.vars[2] === '0' ? 0 : 1,
+      }));
+    }
+  }
+  /** The size or rank of each group, or the pending updates of each node: kept beside a tree, not a table of answers. */
+  const beside = (e: Evidence) =>
+    [...inArray.values()].some((v) => {
+      const tree = p.final.heap.get(v.targets[0])!;
+      const same = tree.kind !== 'map' && tree.length === e.object.length;
+      return same && (v.kind === 'unionFind' || (v.kind === 'segmentTree' && e.facts('heapIndex').length > 0));
+    });
+
   // ---- one dimension ----
   const plain: { e: Evidence; confidence: number; reasons: string[] }[] = [];
   const linkFields = new Set((analysis?.types ?? []).flatMap((t) => t.fields.filter((f) => f.link).map((f) => `${t.name}#${f.name}`)));
   const nodeNames = new Set(graphs.flatMap((g) => (g.roles ? [g.roles.first, g.roles.second] : [])));
   for (const e of active) {
-    if (e.object.kind !== 'array' || isGrid2d(e.object, p) || graphs.some((g) => g.targets.includes(e.object.id))) continue;
+    if (e.object.kind !== 'array' || isGrid2d(e.object, p) || graphs.some((g) => g.targets.includes(e.object.id)) || inArray.has(e.object.id)) continue;
     const { reads, writes } = e.usage;
     if (e.usage.contained && e.facts('compare').length + e.facts('swap').length + e.facts('recurrence').length === 0) continue;
     if ([...e.usage.names].some((n) => linkFields.has(n))) continue; // the children of a node: drawn with the nodes
@@ -193,7 +245,7 @@ export function classify(
     // dist[v] = dist[u] + 1 also builds on earlier entries, but walks a graph, not a table.
     const recurrence = e.facts('recurrence').filter((f) => !nodeNames.has(f.vars[0]));
     const memo = e.facts('memo');
-    if (recurrence.length > 0 || memo.length > 0) {
+    if ((recurrence.length > 0 || memo.length > 0) && !beside(e)) {
       add({
         kind: 'dp',
         title: e.name,
@@ -236,10 +288,13 @@ export function classify(
   const text = textView(analysis?.variables ?? [], active, p, lastLine);
   if (text) add(text);
 
+  const bits = bitsView(analysis?.variables ?? [], p, lastLine);
+  if (bits) add(bits);
+
   // ---- collections: how they are used says what they are ----
   const groups = new Map<string, { kind: ViewKind; top?: 'front' | 'back'; confidence: number; reasons: string[]; members: Evidence[] }>();
   for (const e of active) {
-    if (e.usage.contained || graphs.some((g) => g.targets.includes(e.object.id))) continue;
+    if (e.usage.contained || graphs.some((g) => g.targets.includes(e.object.id)) || inArray.has(e.object.id)) continue;
     const c = collection(e);
     if (!c || e.name === '') continue;
     const key = `${c.kind}:${e.name}`;
@@ -285,8 +340,39 @@ export function classify(
   return { views, primary: views[0] && views[0].confidence >= CONFIDENT ? views[0].id : null };
 }
 
+/** Scopes of the code that ran: methods, and the classes whose fields they use. */
+const scopesRun = (p: Profile) => new Set([...p.calls.keys()].flatMap((m) => [scopeOf(m), m.slice(0, m.lastIndexOf('.'))]));
+
+/** Whole numbers the code treats as rows of bits. A shift or a test of the last bit alone says little; both together do. */
+function bitsView(all: VariableInfo[], p: Profile, lastLine: number): Omit<View, 'id' | 'pointers'> | null {
+  const ran = scopesRun(p);
+  const variables: TextVariable[] = [];
+  let best = 0;
+  let reason: { text: string; fact: Fact } | null = null;
+  for (const v of all) {
+    if (v.shape !== 'scalar' || v.line > lastLine || !ran.has(v.scope)) continue;
+    const facts = v.facts.filter((f) => f.kind === 'bits');
+    if (facts.length === 0) continue;
+    const has = (role: string) => facts.find((f) => f.vars[0] === role);
+    variables.push({ scope: v.scope, name: v.name, pointers: [...new Set(facts.map((f) => f.vars[1]).filter((x) => x !== ''))], loops: [] });
+    const update = has('update');
+    const test = has('test');
+    const last = has('lastBit');
+    const weight = update ? 0.8 : test ? 0.75 : last && has('shift') ? 0.6 : 0;
+    if (weight <= best) continue;
+    best = weight;
+    reason = update
+      ? { text: `${v.name} is changed bit by bit`, fact: update }
+      : test
+        ? { text: `Single bits of ${v.name} are looked at`, fact: test }
+        : { text: `${v.name} is read one bit at a time, from the last one`, fact: last! };
+  }
+  if (!reason) return null;
+  return { kind: 'bits', title: [...new Set(variables.map((v) => v.name))].slice(0, 3).join(', '), targets: [], confidence: best, reasons: [reason.text, quote(reason.fact)], variables };
+}
+
 function textView(all: VariableInfo[], active: Evidence[], p: Profile, lastLine: number): Omit<View, 'id' | 'pointers'> | null {
-  const ran = new Set([...p.calls.keys()].flatMap((m) => [scopeOf(m), m.slice(0, m.lastIndexOf('.'))]));
+  const ran = scopesRun(p);
   const variables: TextVariable[] = [];
   const ranges: NonNullable<View['ranges']> = [];
   const weights = { positions: 0, loops: 0, undone: 0, built: 0 };

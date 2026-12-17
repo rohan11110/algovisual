@@ -19,7 +19,7 @@ class ResultValidatorTest {
 
     private static String result(String status, String events) {
         return """
-                {"version":3,"status":"%s","truncated":false,"limit":null,"exitCode":0,"stdout":"","stderr":"",
+                {"version":4,"status":"%s","truncated":false,"limit":null,"exitCode":0,"stdout":"","stderr":"",
                  "compileErrors":[],"error":null,"events":%s,"warnings":[],"timing":{"compileMs":1,"runMs":1}}
                 """.formatted(status, events);
     }
@@ -105,7 +105,7 @@ class ResultValidatorTest {
     @Test
     void rejectsNonFinalStatusAndUnknownVersion() {
         assertEquals("internal_error", check(result("running", "[]")).status());
-        assertEquals("internal_error", check(result("completed", "[]").replace("\"version\":3", "\"version\":9")).status());
+        assertEquals("internal_error", check(result("completed", "[]").replace("\"version\":4", "\"version\":9")).status());
     }
 
     @Test

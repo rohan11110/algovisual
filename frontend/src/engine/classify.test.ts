@@ -10,7 +10,7 @@ const EXPECTED: [string, ViewKind][] = [
   ['BubbleSort', 'array'],
   ['BinarySearch', 'array'],
   ['QuickSort', 'array'],
-  ['UnionFind', 'array'],
+  ['UnionFind', 'unionFind'],
   ['MatrixSpiral', 'matrix'],
   ['GridPathsDp', 'dp'],
   ['EditDistance', 'dp'],
@@ -69,6 +69,22 @@ const EXPECTED: [string, ViewKind][] = [
   ['cases/HouseRobberVars', 'array'],
   ['cases/TrapRain', 'array'],
   ['cases/LcsMemo', 'recursion'],
+  ['cases/RedundantConnection', 'unionFind'],
+  ['cases/ProvincesUnionFind', 'unionFind'],
+  ['cases/SynonymGroups', 'unionFind'],
+  ['cases/RangeSumSegmentTree', 'segmentTree'],
+  ['cases/RangeMinZeroBased', 'segmentTree'],
+  ['cases/SegmentTreeBottomUp', 'segmentTree'],
+  ['cases/CountSmallerFenwick', 'fenwick'],
+  ['cases/PrefixSumsFenwick', 'fenwick'],
+  ['cases/NumberOfOneBits', 'bits'],
+  ['cases/SingleNumber', 'bits'],
+  ['cases/SubsetsByMask', 'bits'],
+  ['cases/ReverseBits', 'bits'],
+  ['cases/FastPower', 'bits'],
+  // Close to the ones above, but not the same: jumps along an array without roots, and a heap's 2i + 1.
+  ['cases/FindDuplicate', 'array'],
+  ['cases/HeapSortSift', 'heap'],
 ];
 
 describe('the view chosen from code and execution alone', () => {

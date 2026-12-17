@@ -1,4 +1,4 @@
-# Trace format, version 3
+# Trace format, version 4
 
 `GET /api/v1/runs/{id}` returns the run, and when it has finished, its `result`:
 
@@ -156,6 +156,11 @@ Each fact has a `kind`, a `line`, the source `text` it was read from, and `vars`
 | `compare` | Elements are compared | the indexes |
 | `window` | The size of a range that includes both ends is computed (`right - left + 1`), where `left` is moved along | first position, last position |
 | `characters` | A loop goes over `s.toCharArray()`; its reads appear as `reads` of an array no variable holds | the loop's variable |
+| `parentLink` | A variable moves to the entry at itself (`x = a[x]`, or a recursive call with `a[x]`) until it reaches a root | that variable, then `self` if a root holds itself or `negative` if it holds a negative number |
+| `childPair` | A cell is made from both its children: `2i` and `2i+1`, or `2i+1` and `2i+2` | the cell's index, then the position of the first node (`1` or `0`) |
+| `nodeRange` | A recursive method takes a node and the range it stands for, and splits both | method, node, low end, high end, then `closed`, or `open` if the high end is not part of the range |
+| `lowbit` | An index moves by its lowest set bit (`i += i & -i`) | the index, `up` or `down`, then the first position (`1` or `0`) |
+| `bits` | A number is used as a row of bits | `update` (changed by `&`, `\|`, `^`, `~`), `test`, `lastBit` (`n & 1`), `shift` or `operand`; then the variable that says which bit, or `""` |
 
 For a `text`, `indexes` holds the variables used as positions in `charAt`, `substring`, `deleteCharAt`
 and similar calls. Reading a character of a string is not an event.
@@ -169,7 +174,7 @@ each on its own line, measures all sizes in one run. Lines of `main` that did no
 run that fails, times out or reaches 20 million steps still reports the sizes before that. Work inside JDK
 calls (`Arrays.sort`, `substring`) is not counted.
 
-## Known limits of version 3
+## Known limits of version 4
 
 - Loops and branches are not events. The frontend derives them from the order of `line` events and the
   line ranges in `analysis`. Whether a condition held is left open when its body is on the same line.

@@ -1,4 +1,4 @@
-// Trace format version 3. See backend-java/docs/trace-format.md.
+// Trace format version 4. See backend-java/docs/trace-format.md.
 
 export type RunStatus =
   | 'queued'
@@ -97,7 +97,7 @@ export type Shape =
 
 export type FactKind =
   | 'recurrence' | 'memo' | 'neighbours' | 'adjacency' | 'edgeList' | 'visited' | 'heapIndex' | 'halving' | 'swap' | 'compare'
-  | 'window' | 'characters';
+  | 'window' | 'characters' | 'parentLink' | 'childPair' | 'nodeRange' | 'lowbit' | 'bits';
 
 /** How the code uses a variable. What `vars` holds depends on the kind: see trace-format.md. */
 export interface Fact {

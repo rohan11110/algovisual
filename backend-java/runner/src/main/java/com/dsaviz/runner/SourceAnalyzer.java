@@ -88,7 +88,13 @@ final class SourceAnalyzer {
         final Map<Element, Set<VarInfo>> indexed = new LinkedHashMap<>();
         /** last - first, perhaps + 1: possibly the size of a range between two positions. */
         final List<BinaryTree> differences = new ArrayList<>();
+        /** Variables moved by their lowest set bit, or used as a row of bits. Judged once it is known what they index. */
+        final List<BitUse> lowbits = new ArrayList<>();
+        final List<BitUse> bits = new ArrayList<>();
     }
+
+    /** @param vars the fact's variables; @param plain it only involves a shift or the last bit, as index arithmetic does */
+    private record BitUse(Element of, int line, String text, List<String> vars, boolean plain) {}
 
     private SourceAnalyzer(JavacTask task, CompilationUnitTree unit) {
         this.trees = Trees.instance(task);
@@ -317,13 +323,21 @@ final class SourceAnalyzer {
             }
 
             @Override
+            public Void visitVariable(VariableTree t, List<ExpressionTree> conds) {
+                if (t.getInitializer() != null && symbols.get(t) instanceof Element e) bitUpdate(m, t, e, null, t.getInitializer());
+                return super.visitVariable(t, conds);
+            }
+
+            @Override
             public Void visitAssignment(AssignmentTree t, List<ExpressionTree> conds) {
+                if (variable(t.getVariable()) instanceof Element e) bitUpdate(m, t, e, null, t.getExpression());
                 write(m, t, t.getVariable(), t.getExpression(), false, conds);
                 return super.visitAssignment(t, conds);
             }
 
             @Override
             public Void visitCompoundAssignment(CompoundAssignmentTree t, List<ExpressionTree> conds) {
+                if (variable(t.getVariable()) instanceof Element e) bitUpdate(m, t, e, t.getKind(), t.getExpression());
                 write(m, t, t.getVariable(), t.getExpression(), true, conds);
                 return super.visitCompoundAssignment(t, conds);
             }
@@ -331,6 +345,7 @@ final class SourceAnalyzer {
             @Override
             public Void visitBinary(BinaryTree t, List<ExpressionTree> conds) {
                 if (isComparison(t.getKind())) compare(m, t);
+                bitOperands(m, t);
                 if (t.getKind() == Tree.Kind.MINUS || t.getKind() == Tree.Kind.PLUS) m.differences.add(t);
                 return super.visitBinary(t, conds);
             }
@@ -355,6 +370,333 @@ final class SourceAnalyzer {
         for (BinaryTree t : m.differences) rangeSize(m, t);
         gridRules(m);
         matrixGraphRule(m);
+        parentLinks(m);
+        nodeRanges(m);
+        for (BitUse u : m.lowbits) {
+            for (VarInfo v : m.indexed.getOrDefault(u.of(), Set.of())) if (v.shape.equals("array")) fact(v, "lowbit", u.line(), u.text(), u.vars());
+        }
+        for (BitUse u : m.bits) {
+            // p >>= 1 and i & 1 on a position in an array are ways to find another position, not work on bits.
+            boolean position = m.indexed.containsKey(u.of()) && (u.plain() || m.lowbits.stream().anyMatch(l -> l.of().equals(u.of())));
+            if (!position && vars.get(u.of()) instanceof VarInfo v) fact(v, "bits", u.line(), u.text(), u.vars());
+        }
+    }
+
+    // ---- forests stored as links to parents: x moves to a[x] until it reaches a root ----
+
+    private void parentLinks(MethodFacts m) {
+        for (Map.Entry<Element, VarInfo> entry : vars.entrySet()) {
+            Element links = entry.getKey();
+            VarInfo v = entry.getValue();
+            if (!Set.of("array", "list", "map").contains(v.shape)) continue;
+            Map<Element, ExpressionTree> climbs = new LinkedHashMap<>();
+            m.defs.forEach((x, defs) -> {
+                for (ExpressionTree def : defs) if (follows(m, def, x, links, new HashSet<>())) climbs.putIfAbsent(x, def);
+            });
+            List<? extends VariableTree> params = m.tree.getParameters();
+            for (int i = 0; i < params.size(); i++) {
+                if (!(symbols.get(params.get(i)) instanceof Element x)) continue;
+                for (MethodInvocationTree call : m.selfCalls) {
+                    if (i < call.getArguments().size() && follows(m, call.getArguments().get(i), x, links, new HashSet<>())) climbs.putIfAbsent(x, call);
+                }
+            }
+            climbs.forEach((x, step) -> {
+                String root = rootTest(m, x, links);
+                if (root != null) fact(v, "parentLink", line(step), step.toString(), List.of(x.getSimpleName().toString(), root));
+            });
+        }
+    }
+
+    /** a[x], a[a[x]], a[x] = a[a[x]], or a local that holds one of those. */
+    private boolean follows(MethodFacts m, ExpressionTree e, Element x, Element links, Set<Element> seen) {
+        ExpressionTree s = strip(e);
+        if (s instanceof AssignmentTree a) return follows(m, a.getVariable(), x, links, seen) || follows(m, a.getExpression(), x, links, seen);
+        Access a = access(m, s);
+        if (a != null) {
+            return a.base().equals(links) && a.index().size() == 1
+                    && (x.equals(variable(a.index().getFirst())) || follows(m, a.index().getFirst(), x, links, seen));
+        }
+        Element v = variable(s);
+        return v != null && !v.equals(x) && seen.add(v)
+                && m.defs.getOrDefault(v, List.of()).stream().anyMatch(d -> follows(m, d, x, links, seen));
+    }
+
+    /** "self" if a root is its own parent (a[x] == x), "negative" if it holds a negative number; null if nothing asks. */
+    private String rootTest(MethodFacts m, Element x, Element links) {
+        String[] found = new String[1];
+        contains(m.tree.getBody(), t -> {
+            if (t instanceof BinaryTree b && isComparison(b.getKind())) {
+                boolean left = follows(m, b.getLeftOperand(), x, links, new HashSet<>());
+                boolean right = follows(m, b.getRightOperand(), x, links, new HashSet<>());
+                ExpressionTree other = left ? b.getRightOperand() : b.getLeftOperand();
+                boolean same = b.getKind() == Tree.Kind.EQUAL_TO || b.getKind() == Tree.Kind.NOT_EQUAL_TO;
+                if (left == right) return false;
+                if (same && x.equals(variable(other))) found[0] = "self";
+                else if (same && isMinusOne(other) || !same && left && isLiteral(other, 0)) found[0] = "negative";
+            } else if (t instanceof MethodInvocationTree c && c.getArguments().size() == 1 && c.getMethodSelect() instanceof MemberSelectTree s
+                    && s.getIdentifier().contentEquals("equals")) {
+                ExpressionTree arg = c.getArguments().getFirst();
+                if (follows(m, s.getExpression(), x, links, new HashSet<>()) && x.equals(variable(arg))
+                        || follows(m, arg, x, links, new HashSet<>()) && x.equals(variable(s.getExpression()))) found[0] = "self";
+            }
+            return found[0] != null;
+        });
+        return found[0];
+    }
+
+    // ---- trees stored by position: the children of node i are at 2i and 2i + 1, or at 2i + 1 and 2i + 2 ----
+
+    /** of * times + plus */
+    private record Linear(Element of, int times, int plus) {}
+
+    private Linear linear(MethodFacts m, ExpressionTree x) {
+        ExpressionTree e = strip(x);
+        if (e instanceof LiteralTree l) return l.getValue() instanceof Integer n ? new Linear(null, 0, n) : null;
+        Element v = variable(e);
+        if (v != null) {
+            if (!isInteger(v.asType())) return null;
+            List<ExpressionTree> defs = m.defs.getOrDefault(v, List.of());
+            if (defs.size() == 1 && !m.stepped.contains(v) && v.getKind() == ElementKind.LOCAL_VARIABLE && !contains(defs.getFirst(), t -> v.equals(symbols.get(t)))) {
+                Linear l = linear(m, defs.getFirst());
+                if (l != null && l.of() != null && l.times() == 2) return l;
+            }
+            return new Linear(v, 1, 0);
+        }
+        if (!(e instanceof BinaryTree b)) return null;
+        Linear l = linear(m, b.getLeftOperand());
+        Linear r = linear(m, b.getRightOperand());
+        if (l == null || r == null) return null;
+        boolean number = r.of() == null;
+        return switch (b.getKind()) {
+            case PLUS -> number ? new Linear(l.of(), l.times(), l.plus() + r.plus()) : l.of() == null ? new Linear(r.of(), r.times(), r.plus() + l.plus()) : null;
+            case MINUS -> number ? new Linear(l.of(), l.times(), l.plus() - r.plus()) : null;
+            case MULTIPLY -> number ? new Linear(l.of(), l.times() * r.plus(), l.plus() * r.plus()) : l.of() == null ? new Linear(r.of(), r.times() * l.plus(), r.plus() * l.plus()) : null;
+            case LEFT_SHIFT -> number && r.plus() >= 0 && r.plus() < 8 ? new Linear(l.of(), l.times() << r.plus(), l.plus() << r.plus()) : null;
+            case OR -> number && r.plus() == 1 && l.times() % 2 == 0 && l.plus() % 2 == 0 ? new Linear(l.of(), l.times(), l.plus() + 1) : null;
+            default -> null;
+        };
+    }
+
+    /** Which of the two ways of numbering children these places use: the root's own place, or -1 if they are not both children. */
+    private int rootOf(MethodFacts m, Element node, List<ExpressionTree> places) {
+        Set<Integer> offsets = new HashSet<>();
+        for (ExpressionTree p : places) {
+            Linear l = linear(m, p);
+            if (l != null && node.equals(l.of()) && l.times() == 2) offsets.add(l.plus());
+        }
+        return offsets.containsAll(Set.of(0, 1)) ? 1 : offsets.containsAll(Set.of(1, 2)) ? 0 : -1;
+    }
+
+    /** a[i] is made from both its children: their values, or what the calls for them return. */
+    private void childPair(MethodFacts m, VarInfo v, Access a, ExpressionTree value, List<Access> reads, String text, Tree at) {
+        if (!v.shape.equals("array") || a.index().size() != 1) return;
+        ExpressionTree place = strip(a.index().getFirst());
+        List<ExpressionTree> from = new ArrayList<>(reads.stream().filter(r -> r.index().size() == 1).map(r -> r.index().getFirst()).toList());
+        // t[p / 2] = t[p] + t[p ^ 1]
+        if (place instanceof BinaryTree b && (b.getKind() == Tree.Kind.DIVIDE && isLiteral(b.getRightOperand(), 2)
+                || (b.getKind() == Tree.Kind.RIGHT_SHIFT || b.getKind() == Tree.Kind.UNSIGNED_RIGHT_SHIFT) && isLiteral(b.getRightOperand(), 1))
+                && variable(b.getLeftOperand()) instanceof Element p) {
+            boolean self = from.stream().anyMatch(i -> p.equals(variable(i)));
+            boolean other = from.stream().anyMatch(i -> strip(i) instanceof BinaryTree x && x.getKind() == Tree.Kind.XOR
+                    && p.equals(variable(x.getLeftOperand())) && isLiteral(x.getRightOperand(), 1));
+            if (self && other) fact(v, "childPair", line(at), text, List.of(p.getSimpleName().toString(), "1"));
+            return;
+        }
+        Element node = variable(place);
+        if (node == null) return;
+        int root = rootOf(m, node, from);
+        int param = parameter(m, node);
+        if (root < 0 && param >= 0) {
+            List<ExpressionTree> passed = new ArrayList<>();
+            contains(value, t -> {
+                if (t instanceof MethodInvocationTree c && m.selfCalls.contains(c) && param < c.getArguments().size()) passed.add(c.getArguments().get(param));
+                return false;
+            });
+            root = rootOf(m, node, passed);
+        }
+        if (root >= 0) fact(v, "childPair", line(at), text, List.of(node.getSimpleName().toString(), String.valueOf(root)));
+    }
+
+    /**
+     * f(node, lo, hi) that calls f(left child, lo, mid) and f(right child, mid + 1, hi): node stands for the range lo..hi.
+     * Both calls pass on one end of the range unchanged; other parameters are passed on by both or by neither.
+     */
+    private void nodeRanges(MethodFacts m) {
+        List<? extends VariableTree> params = m.tree.getParameters();
+        for (int n = 0; n < params.size(); n++) {
+            if (!(symbols.get(params.get(n)) instanceof Element node) || !m.indexed.containsKey(node)) continue;
+            int at = n;
+            List<MethodInvocationTree> calls = m.selfCalls.stream().filter(c -> c.getArguments().size() == params.size()).toList();
+            int root = rootOf(m, node, calls.stream().<ExpressionTree>map(c -> c.getArguments().get(at)).toList());
+            if (root < 0) continue;
+            MethodInvocationTree left = null;
+            MethodInvocationTree right = null;
+            for (MethodInvocationTree c : calls) {
+                Linear l = linear(m, c.getArguments().get(n));
+                if (l == null || l.times() != 2 || !node.equals(l.of())) continue;
+                if (l.plus() == 1 - root) left = c;
+                else right = c;
+            }
+            if (left == null || right == null) continue;
+            int lo = -1;
+            int hi = -1;
+            for (int i = 0; i < params.size(); i++) {
+                Element p = symbols.get(params.get(i));
+                if (i == n || p == null || !isInteger(p.asType())) continue;
+                boolean inLeft = p.equals(variable(left.getArguments().get(i)));
+                boolean inRight = p.equals(variable(right.getArguments().get(i)));
+                if (inLeft && !inRight) lo = i;
+                if (inRight && !inLeft) hi = i;
+            }
+            if (lo < 0 || hi < 0) continue;
+            boolean open = strip(left.getArguments().get(hi)).toString().equals(strip(right.getArguments().get(lo)).toString());
+            for (VarInfo v : m.indexed.get(node)) {
+                if (!v.shape.equals("array")) continue;
+                fact(v, "nodeRange", line(left), left.toString(), List.of(m.name, params.get(n).getName().toString(),
+                        params.get(lo).getName().toString(), params.get(hi).getName().toString(), open ? "open" : "closed"));
+            }
+        }
+    }
+
+    private int parameter(MethodFacts m, Element e) {
+        List<? extends VariableTree> params = m.tree.getParameters();
+        for (int i = 0; i < params.size(); i++) if (e.equals(symbols.get(params.get(i)))) return i;
+        return -1;
+    }
+
+    // ---- numbers used as rows of bits ----
+
+    /** x = value or x op= value (op is null for a plain assignment). */
+    private void bitUpdate(MethodFacts m, Tree statement, Element x, Tree.Kind op, ExpressionTree value) {
+        if (!isBitRow(x)) return;
+        int line = line(statement);
+        String name = statement.toString();
+        ExpressionTree v = strip(value);
+        Predicate<Tree> self = t -> x.equals(symbols.get(t));
+        // Moving by the lowest set bit, and the same idea for positions that start at 0.
+        String way = null;
+        if (op == Tree.Kind.PLUS_ASSIGNMENT && isLowbit(m, v)) way = "up";
+        else if (op == Tree.Kind.MINUS_ASSIGNMENT && isLowbit(m, v)) way = "down";
+        else if (op == null && v instanceof BinaryTree b && b.getKind() == Tree.Kind.PLUS && (isLowbit(m, b.getRightOperand()) || isLowbit(m, b.getLeftOperand()))) way = "up";
+        else if (op == null && v instanceof BinaryTree b && b.getKind() == Tree.Kind.MINUS && isLowbit(m, b.getRightOperand())) way = "down";
+        if (way != null) m.lowbits.add(new BitUse(x, line, name, List.of(x.getSimpleName().toString(), way, "1"), false));
+        boolean up = op == Tree.Kind.OR_ASSIGNMENT && isNext(v, x)
+                || op == null && v instanceof BinaryTree b && b.getKind() == Tree.Kind.OR && withNext(b) != null;
+        boolean down = op == null && v instanceof BinaryTree b && b.getKind() == Tree.Kind.MINUS && isLiteral(b.getRightOperand(), 1)
+                && strip(b.getLeftOperand()) instanceof BinaryTree and && and.getKind() == Tree.Kind.AND && withNext(and) != null;
+        if (up || down) m.lowbits.add(new BitUse(x, line, name, List.of(x.getSimpleName().toString(), up ? "up" : "down", "0"), false));
+
+        if (op != null) {
+            switch (op) {
+                case AND_ASSIGNMENT, OR_ASSIGNMENT, XOR_ASSIGNMENT -> {
+                    m.bits.add(new BitUse(x, line, name, List.of("update", shiftedBy(v)), false));
+                    if (variable(v) instanceof Element y && isBitRow(y)) m.bits.add(new BitUse(y, line, name, List.of("operand", ""), false));
+                }
+                case LEFT_SHIFT_ASSIGNMENT, RIGHT_SHIFT_ASSIGNMENT, UNSIGNED_RIGHT_SHIFT_ASSIGNMENT ->
+                        m.bits.add(new BitUse(x, line, name, List.of("shift", ""), true));
+                case MINUS_ASSIGNMENT, PLUS_ASSIGNMENT -> {
+                    if (isBitwise(v) && contains(v, self)) m.bits.add(new BitUse(x, line, name, List.of("update", ""), false));
+                }
+                default -> { }
+            }
+            return;
+        }
+        if (v instanceof UnaryTree u && u.getKind() == Tree.Kind.BITWISE_COMPLEMENT) {
+            m.bits.add(new BitUse(x, line, name, List.of("update", ""), false));
+            return;
+        }
+        if (!(v instanceof BinaryTree b)) return;
+        switch (b.getKind()) {
+            case AND, OR, XOR -> {
+                // (n >> i) & 1 gives one bit, and i << 1 | 1 a position.
+                boolean last = isLiteral(b.getRightOperand(), 1) || isLiteral(b.getLeftOperand(), 1);
+                if (last && !contains(v, self)) return;
+                String by = shiftedBy(b.getRightOperand());
+                m.bits.add(new BitUse(x, line, name, List.of("update", by.isEmpty() ? shiftedBy(b.getLeftOperand()) : by), false));
+            }
+            case LEFT_SHIFT, RIGHT_SHIFT, UNSIGNED_RIGHT_SHIFT -> {
+                if (isBitwise(b.getLeftOperand())) m.bits.add(new BitUse(x, line, name, List.of("update", ""), false));
+                else if (x.equals(variable(b.getLeftOperand()))) m.bits.add(new BitUse(x, line, name, List.of("shift", ""), true));
+            }
+            case PLUS, MINUS -> {
+                ExpressionTree l = strip(b.getLeftOperand());
+                ExpressionTree r = strip(b.getRightOperand());
+                boolean own = isBitwise(l) && contains(l, self) || isBitwise(r) && contains(r, self);
+                boolean appended = isBitwise(r) && l instanceof BinaryTree s && contains(s, self)
+                        && (s.getKind() == Tree.Kind.LEFT_SHIFT || s.getKind() == Tree.Kind.MULTIPLY && (isLiteral(s.getRightOperand(), 2) || isLiteral(s.getLeftOperand(), 2)));
+                if (own || appended) m.bits.add(new BitUse(x, line, name, List.of("update", ""), false));
+            }
+            default -> { }
+        }
+    }
+
+    /** The variables on either side of &, | and ^. */
+    private void bitOperands(MethodFacts m, BinaryTree t) {
+        if (!isBitwise(t)) return;
+        for (ExpressionTree side : List.of(t.getLeftOperand(), t.getRightOperand())) {
+            ExpressionTree other = side == t.getLeftOperand() ? t.getRightOperand() : t.getLeftOperand();
+            ExpressionTree s = strip(side);
+            boolean one = isLiteral(other, 1);
+            String by = shiftedBy(other);
+            if (s instanceof BinaryTree b && (b.getKind() == Tree.Kind.RIGHT_SHIFT || b.getKind() == Tree.Kind.UNSIGNED_RIGHT_SHIFT)) {
+                s = strip(b.getLeftOperand());
+                by = variable(b.getRightOperand()) instanceof Element i ? i.getSimpleName().toString() : "";
+                one = false;
+            }
+            if (!(variable(s) instanceof Element x) || !isBitRow(x)) continue;
+            String role = one && t.getKind() == Tree.Kind.AND ? "lastBit" : "test";
+            m.bits.add(new BitUse(x, line(t), t.toString(), List.of(role, by), one));
+        }
+    }
+
+    /** i in 1 << i, else "". */
+    private String shiftedBy(ExpressionTree x) {
+        ExpressionTree e = strip(x);
+        if (e instanceof UnaryTree u && u.getKind() == Tree.Kind.BITWISE_COMPLEMENT) return shiftedBy(u.getExpression());
+        return e instanceof BinaryTree b && b.getKind() == Tree.Kind.LEFT_SHIFT && isLiteral(b.getLeftOperand(), 1)
+                && variable(b.getRightOperand()) instanceof Element i ? i.getSimpleName().toString() : "";
+    }
+
+    private static boolean isBitwise(ExpressionTree x) {
+        return switch (strip(x).getKind()) {
+            case AND, OR, XOR -> true;
+            default -> false;
+        };
+    }
+
+    private boolean isBitRow(Element x) {
+        return vars.containsKey(x) && isInteger(x.asType()) && x.asType().getKind() != TypeKind.CHAR;
+    }
+
+    /** i & -i, Integer.lowestOneBit(i), or a call to a method that returns one of them. */
+    private boolean isLowbit(MethodFacts m, ExpressionTree x) {
+        ExpressionTree e = strip(x);
+        if (e instanceof BinaryTree b && b.getKind() == Tree.Kind.AND) return isNegated(b.getLeftOperand(), b.getRightOperand()) || isNegated(b.getRightOperand(), b.getLeftOperand());
+        if (!(e instanceof MethodInvocationTree c) || !(symbols.get(c) instanceof ExecutableElement callee)) return false;
+        if (callee.getSimpleName().contentEquals("lowestOneBit")) return true;
+        MethodFacts body = bodies.get(callee);
+        return body != null && body != m && body.tree.getBody().getStatements().size() == 1
+                && body.tree.getBody().getStatements().getFirst() instanceof ReturnTree r && r.getExpression() != null && isLowbit(body, r.getExpression());
+    }
+
+    private boolean isNegated(ExpressionTree x, ExpressionTree negative) {
+        return variable(x) instanceof Element e && strip(negative) instanceof UnaryTree u && u.getKind() == Tree.Kind.UNARY_MINUS && e.equals(variable(u.getExpression()));
+    }
+
+    /** x + 1 */
+    private boolean isNext(ExpressionTree e, Element x) {
+        return strip(e) instanceof BinaryTree b && b.getKind() == Tree.Kind.PLUS && x.equals(variable(b.getLeftOperand())) && isLiteral(b.getRightOperand(), 1);
+    }
+
+    /** The variable of i | (i + 1) or i & (i + 1). */
+    private Element withNext(BinaryTree b) {
+        if (variable(b.getLeftOperand()) instanceof Element x && isNext(b.getRightOperand(), x)) return x;
+        return variable(b.getRightOperand()) instanceof Element y && isNext(b.getLeftOperand(), y) ? y : null;
+    }
+
+    private static boolean isMinusOne(ExpressionTree x) {
+        // javac reads -1 as one literal, but - 1 in brackets or after a cast can stay an operation.
+        return isLiteral(x, -1) || strip(x) instanceof UnaryTree u && u.getKind() == Tree.Kind.UNARY_MINUS && isLiteral(u.getExpression(), 1);
     }
 
     /** Remembers which variables index which dimension, and index arithmetic typical of heaps and halving. */
@@ -477,6 +819,7 @@ final class SourceAnalyzer {
         String own = a.index().toString();
         List<Access> reads = new ArrayList<>();
         readsOf(m, value, a.base(), reads, new HashSet<>());
+        childPair(m, v, a, value, reads, text, at);
         boolean earlier = reads.stream().anyMatch(r -> r.index().size() == a.index().size() && !r.index().toString().equals(own));
         boolean combines = compound || combines(m, value, new HashSet<>());
         if (!earlier && strip(value) instanceof LiteralTree) {

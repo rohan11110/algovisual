@@ -3,14 +3,17 @@
 // timeline, built once per run from the recorded events.
 
 import { apply, emptyState, shortMethod, type Frame, type HeapObject, type ProgramState } from '../trace/replay';
-import { isRef, type RunResult, type TraceEvent, type Value } from '../trace/types';
+import { isRef, type RunResult, type Value } from '../trace/types';
 import { classify } from './classify';
 import type { Played } from './java/adapter';
+import { caption as wrote, cellOf, frameIn, keysUsed, MAX_CELLS, MAX_NODES, pointersInto, present, textWidth, topFrame, valueIn, type Context } from './context';
+import { bits, bitsNeeded } from './bits';
+import { fenwick, segmentTree, unionFind } from './forests';
 import { layoutForest, layoutGraph, type TreeInput } from './layout';
 import { label, nameOf, scopeOf } from './naming';
 import { liveObjects, profile, type Profile } from './profile';
 import { follow } from './shapes';
-import type { Cell, ChainModel, Classification, EntriesModel, GraphModel, Mark, Model, SequenceModel, TableModel, TablesModel, TextVariable, TreeModel, TreeNodeModel, View } from './types';
+import type { Cell, ChainModel, Classification, EntriesModel, GraphModel, Mark, Model, SequenceModel, TableModel, TablesModel, TreeModel, TreeNodeModel, View } from './types';
 
 interface Call {
   id: string;
@@ -21,7 +24,7 @@ interface Call {
   result: string | null;
 }
 
-interface Timeline {
+export interface Timeline {
   /** "object:index" → first event that wrote it after it was created. */
   written: Map<string, number>;
   /** Call event of each frame. */
@@ -34,6 +37,12 @@ interface Timeline {
   visits: Map<string, { at: number; node: string; frame: string }[]>;
   /** Reads of the unnamed copy that a loop over the characters of a text goes through. */
   characters: { at: number; object: string; index: number; frame: string; line: number }[];
+  /** Cells of union-find arrays read during the whole run, as "object:index". */
+  touched: Set<string>;
+  /** Per segment tree: the range of the sequence each node stands for, and the call that first said so. */
+  spans: Map<string, Map<number, { at: number; from: number; to: number }>>;
+  /** How many bits the bits view needs to show every value of its variables. */
+  bits: number;
   graphs: Map<string, { at: Map<string, { x: number; y: number }>; width: number; height: number; directed: boolean }>;
 }
 
@@ -45,9 +54,7 @@ export interface Engine {
   timeline: Timeline;
 }
 
-const MAX_CELLS = 40;
 const MAX_CALLS = 160;
-const MAX_NODES = 200;
 
 /** Everything about a run that does not depend on the step shown. */
 export function buildEngine(result: RunResult, problemText = '', lastLine = Infinity): Engine {
@@ -56,20 +63,14 @@ export function buildEngine(result: RunResult, problemText = '', lastLine = Infi
   return { result, lastLine, profile: p, classification, timeline: buildTimeline(result, classification, p) };
 }
 
-const topFrame = (state: ProgramState): Frame | undefined => state.stack[state.stack.length - 1];
-
-/** The innermost frame of a method, lambdas included. */
-function frameIn(state: ProgramState, scope: string): Frame | undefined {
-  for (let i = state.stack.length - 1; i >= 0; i--) if (scopeOf(state.stack[i].method) === scope) return state.stack[i];
-  return undefined;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Timeline
 
 function buildTimeline(result: RunResult, c: Classification, p: Profile): Timeline {
   const state = emptyState();
-  const t: Timeline = { written: new Map(), started: new Map(), calls: [], callLayout: null, walks: new Map(), visits: new Map(), characters: [], graphs: new Map() };
+  const t: Timeline = { written: new Map(), started: new Map(), calls: [], callLayout: null, walks: new Map(), visits: new Map(), characters: [], touched: new Set(), spans: new Map(), bits: bitsNeeded(result, c), graphs: new Map() };
+  const forests = new Set(c.views.filter((v) => v.kind === 'unionFind').flatMap((v) => v.targets));
+  const segments = c.views.filter((v) => v.spans?.length);
   const recursion = c.views.find((v) => v.kind === 'recursion');
   const methods = new Set(recursion?.methods ?? []);
   const graphs = c.views.filter((v) => v.kind === 'graph' && v.roles);
@@ -99,6 +100,15 @@ function buildTimeline(result: RunResult, c: Classification, p: Profile): Timeli
           open.set(e.frame, call);
           t.calls.push(call);
           args.set(e.frame, { method: e.method, values: Object.entries(e.args ?? {}).map(([k, v]) => [k, v, spoken(state, v)]) });
+        }
+        for (const v of segments) {
+          for (const s of v.spans!) {
+            const [node, from, to] = scopeOf(e.method) === s.method ? [s.node, s.lo, s.hi].map((n) => e.args?.[n]) : [];
+            if (typeof node !== 'number' || typeof from !== 'number' || typeof to !== 'number') continue;
+            const known = t.spans.get(v.id) ?? new Map();
+            if (!known.has(node)) known.set(node, { at, from, to: s.open ? to - 1 : to });
+            t.spans.set(v.id, known);
+          }
         }
         for (const g of graphs) {
           const r = g.roles!;
@@ -138,6 +148,7 @@ function buildTimeline(result: RunResult, c: Classification, p: Profile): Timeli
         break;
       case 'reads': {
         const f = topFrame(state);
+        for (const [object, index] of e.cells) if (forests.has(object)) t.touched.add(`${object}:${index}`);
         for (const [object, index] of f ? e.cells : []) {
           if (state.heap.get(object)?.className !== 'char[]' || p.usage.get(object)?.names.size) continue;
           t.characters.push({ at, object, index, frame: f!.id, line: f!.line });
@@ -193,18 +204,10 @@ function nameCalls(calls: Call[], args: Map<string, { method: string; values: [s
   }
 }
 
-const textWidth = (s: string) => Math.max(34, s.length * 7.3 + 18);
 const callBox = (c: Call): TreeInput => ({ id: c.id, parent: c.parent, width: textWidth(c.text) });
 
 // ---------------------------------------------------------------------------------------------
 // Models
-
-interface Context {
-  engine: Engine;
-  played: Played;
-  /** Index of the last event applied. */
-  at: number;
-}
 
 export function project(engine: Engine, view: View, played: Played, at: number): Model {
   const c: Context = { engine, played, at };
@@ -225,6 +228,14 @@ export function project(engine: Engine, view: View, played: Played, at: number):
       return recursion(c);
     case 'heap':
       return heap(c, view);
+    case 'unionFind':
+      return unionFind(c, view);
+    case 'segmentTree':
+      return segmentTree(c, view);
+    case 'fenwick':
+      return fenwick(c, view);
+    case 'bits':
+      return bits(c, view);
     case 'linkedList':
       return chain(c, view);
     case 'map':
@@ -235,33 +246,6 @@ export function project(engine: Engine, view: View, played: Played, at: number):
     case 'set':
       return sequence(c, view);
   }
-}
-
-/** The targets that exist and can still be reached by the program at this step. */
-function present(c: Context, view: View): HeapObject[] {
-  const { scoped: state } = c.played;
-  const live = liveObjects(state);
-  return view.targets.filter((id) => live.has(id)).map((id) => state.heap.get(id)).filter((o): o is HeapObject => !!o);
-}
-
-/** Integer variables of the running frame that point into a dimension. */
-function pointersInto(state: ProgramState, names: string[] | undefined, length: number, frame = topFrame(state)): Record<number, string[]> {
-  const out: Record<number, string[]> = {};
-  if (!frame) return out;
-  const self = frame.locals.get('this');
-  const fields = self && isRef(self) ? state.heap.get(self.ref)?.fields : undefined;
-  for (const n of names ?? []) {
-    const v = frame.locals.get(n) ?? fields?.get(n);
-    if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= length) (out[v] ??= []).push(n);
-  }
-  return out;
-}
-
-function cellOf(c: Context, id: string, i: number, v: Value, extra: Mark[] = []): Cell {
-  const marks = [...extra];
-  if (c.played.changes.slots.has(`${id}:${i}`)) marks.push('changed');
-  else if (c.played.reads.some(([o, k]) => o === id && k === i)) marks.push('read');
-  return { text: v === null ? '·' : label(c.played.scoped, v), marks };
 }
 
 function arrays(c: Context, view: View): TablesModel {
@@ -308,16 +292,10 @@ const count = (w: Range, what: string) => `${w.to - w.from + 1} ${what}${w.to ==
 /** The texts of the innermost call that has any, with the positions its variables hold. */
 function texts(c: Context, view: View): TablesModel {
   const { scoped: state, reads, events } = c.played;
-  const valueIn = (frame: Frame, v: TextVariable): Value | undefined => {
-    if (scopeOf(frame.method) === v.scope) return frame.locals.get(v.name);
-    const self = frame.locals.get('this');
-    const o = self && isRef(self) ? state.heap.get(self.ref) : undefined;
-    return o?.className === v.scope ? o.fields.get(v.name) : state.statics.get(`${v.scope}.${v.name}`);
-  };
   for (let f = state.stack.length - 1; f >= 0; f--) {
     const frame = state.stack[f];
     const tables = view.variables!.flatMap((v): TableModel[] => {
-      const value = valueIn(frame, v);
+      const value = valueIn(state, frame, v);
       const object = value !== undefined && isRef(value) ? state.heap.get(value.ref) : undefined;
       const text = typeof value === 'string' ? value : object?.kind === 'text' ? object.text : null;
       if (text === null) return [];
@@ -357,7 +335,7 @@ function texts(c: Context, view: View): TablesModel {
 }
 
 function table(c: Context, view: View): TablesModel {
-  const { scoped: state, events } = c.played;
+  const { scoped: state } = c.played;
   const o = present(c, view)[0];
   if (!o) return { type: 'tables', tables: [] };
   const twoD = o.values.some((v) => isRef(v) && state.heap.get(v.ref)?.kind === 'array');
@@ -379,17 +357,7 @@ function table(c: Context, view: View): TablesModel {
   const width = Math.max(0, ...rowObjects.map((r) => r?.values.length ?? 0));
   const distinct = new Set(rows.flat().map((x) => x.text));
 
-  let caption: string | null = null;
-  if (view.kind === 'dp') {
-    const write = [...events].reverse().find((e) => e.op === 'write' && e.object !== undefined && ids.has(e.object));
-    if (write) {
-      const from = [...new Map(c.played.reads.filter(([id]) => ids.has(id)).map(([id, i]) => [`${id}:${i}`, { id, i }])).values()]
-        .filter((x) => !(x.id === write.object && x.i === write.slot))
-        .map((x) => `${cellName(x.id, x.i)} = ${label(state, state.heap.get(x.id)!.values[x.i])}`);
-      const what = `${cellName(write.object!, write.slot as number)} = ${label(state, write.after ?? null)}`;
-      caption = from.length > 0 ? `${what}, using ${from.join(' and ')}` : what;
-    }
-  }
+  const caption = view.kind === 'dp' ? wrote(c, ids, cellName) : null;
   function cellName(id: string, i: number) {
     return twoD ? `${name}[${rowObjects.findIndex((r) => r?.id === id)}][${i}]` : `${name}[${i}]`;
   }
@@ -792,15 +760,7 @@ function sequence(c: Context, view: View): SequenceModel {
 
 function entries(c: Context, view: View): EntriesModel {
   const { scoped: state } = c.played;
-  const from = c.at;
-  // The keys this step used are the first arguments of its operations on the map.
-  const used = new Map<string, { key: string; stored: boolean }[]>();
-  const first = c.played.events[0]?.id ?? Infinity;
-  for (let i = from; i >= 0; i--) {
-    const e: TraceEvent = c.engine.result.events[i];
-    if (e.seq * 4 + 3 < first) break;
-    if (e.type === 'op' && e.args.length > 0) used.set(e.id, [...(used.get(e.id) ?? []), { key: label(state, e.args[0]), stored: /^(put|merge|compute)/.test(e.method) }]);
-  }
+  const used = keysUsed(c);
   return {
     type: 'entries',
     maps: present(c, view).slice(-3).map((o) => {

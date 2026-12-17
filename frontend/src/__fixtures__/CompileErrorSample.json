@@ -1,1 +1,1 @@
-{"version":3,"status":"compile_error","truncated":false,"limit":null,"exitCode":null,"stdout":"","stderr":"","compileErrors":[{"line":4,"column":30,"message":"';' expected"}],"error":null,"events":[],"warnings":[],"timing":{"compileMs":175,"runMs":0},"analysis":null,"counts":[]}
+{"version":4,"status":"compile_error","truncated":false,"limit":null,"exitCode":null,"stdout":"","stderr":"","compileErrors":[{"line":4,"column":30,"message":"';' expected"}],"error":null,"events":[],"warnings":[],"timing":{"compileMs":169,"runMs":0},"analysis":null,"counts":[]}

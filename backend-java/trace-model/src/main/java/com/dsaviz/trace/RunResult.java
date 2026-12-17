@@ -4,7 +4,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The result of one run, in trace format version 3.
+ * The result of one run, in trace format version 4.
  *
  * @param status     one of the {@link RunStatus} wire values
  * @param truncated  true when the trace stops before the program did
@@ -31,7 +31,7 @@ public record RunResult(
         CodeAnalysis analysis,
         List<LineCount> counts) {
 
-    public static final int FORMAT_VERSION = 3;
+    public static final int FORMAT_VERSION = 4;
 
     public record CompileError(long line, long column, String message) {}
 

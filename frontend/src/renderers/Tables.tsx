@@ -40,7 +40,7 @@ function Table({ table: t, named }: { table: TableModel; named: boolean }) {
               {t.flat ? null : <th />}
               {columns.map((c) => (
                 <th key={c} scope="col">
-                  {c}
+                  {t.colNames?.[c] ?? c}
                 </th>
               ))}
             </tr>
@@ -50,7 +50,7 @@ function Table({ table: t, named }: { table: TableModel; named: boolean }) {
               <tr key={r}>
                 {t.flat ? null : (
                   <th scope="row">
-                    {anyRow ? <span className="vptr">{t.rowPointers[r]?.join(', ') ?? ''}</span> : null} {r}
+                    {anyRow ? <span className="vptr">{t.rowPointers[r]?.join(', ') ?? ''}</span> : null} {t.rowNames?.[r] ?? r}
                   </th>
                 )}
                 {row.map((cell, c) => (
