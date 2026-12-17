@@ -7,14 +7,14 @@ import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Checks events against the version 1 trace schema. Events are produced inside the user's JVM, so
+ * Checks events against the version 2 trace schema. Events are produced inside the user's JVM, so
  * they are never trusted: user code shares that JVM with the probes and could forge or corrupt them.
  */
 public final class TraceValidator {
 
     public static final Set<String> EVENT_TYPES = Set.of(
             "call", "line", "local", "return", "exception", "new", "arrayWrite", "fieldWrite",
-            "staticWrite", "collectionChange", "textChange", "output");
+            "staticWrite", "collectionChange", "textChange", "output", "op", "reads");
 
     public static final Set<String> OBJECT_KINDS = Set.of(
             "array", "object", "list", "set", "deque", "queue", "collection", "map", "text",
@@ -111,6 +111,22 @@ public final class TraceValidator {
                 string(required(e, "old", seq), seq);
                 string(required(e, "value", seq), seq);
             }
+            case "op" -> {
+                objectId(e, seq);
+                name(e, "method", seq);
+                JsonNode args = required(e, "args", seq);
+                if (!args.isArray() || args.size() > 16) throw bad(seq, "invalid args");
+                for (JsonNode a : args) value(a, seq);
+                value(required(e, "result", seq), seq);
+            }
+            case "reads" -> {
+                JsonNode cells = required(e, "cells", seq);
+                if (!cells.isArray()) throw bad(seq, "cells not an array");
+                for (JsonNode c : cells) {
+                    if (!c.isArray() || c.size() != 2 || !c.get(0).isString() || !OBJECT_ID.matcher(c.get(0).stringValue()).matches()
+                            || !c.get(1).isIntegralNumber() || c.get(1).longValue() < 0) throw bad(seq, "invalid cell");
+                }
+            }
             case "output" -> string(required(e, "text", seq), seq);
             default -> throw bad(seq, "unknown event type");
         }
@@ -122,19 +138,20 @@ public final class TraceValidator {
         String kind = name(e, "kind", seq);
         if (!OBJECT_KINDS.contains(kind)) throw bad(seq, "unknown object kind");
         name(e, "class", seq);
+        JsonNode own = e.get("fields"); // also present on a user class that extends a JDK collection
+        if (own != null) {
+            if (!own.isObject()) throw bad(seq, "fields not an object");
+            for (Map.Entry<String, JsonNode> p : own.properties()) {
+                if (p.getKey().length() > MAX_NAME) throw bad(seq, "field name too long");
+                value(p.getValue(), seq);
+            }
+        }
         switch (kind) {
             case "array" -> {
                 if (intField(e, "length", seq) < 0) throw bad(seq, "negative length");
                 contents(required(e, "values", seq), seq);
             }
-            case "object" -> {
-                JsonNode fields = required(e, "fields", seq);
-                if (!fields.isObject()) throw bad(seq, "fields not an object");
-                for (Map.Entry<String, JsonNode> p : fields.properties()) {
-                    if (p.getKey().length() > MAX_NAME) throw bad(seq, "field name too long");
-                    value(p.getValue(), seq);
-                }
-            }
+            case "object" -> required(e, "fields", seq);
             case "list", "set", "deque", "queue", "collection" -> {
                 if (intField(e, "size", seq) < 0) throw bad(seq, "negative size");
                 contents(required(e, "values", seq), seq);

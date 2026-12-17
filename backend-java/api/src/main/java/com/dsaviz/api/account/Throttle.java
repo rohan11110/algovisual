@@ -30,24 +30,23 @@ public class Throttle {
     public boolean tryAcquire(String key, int max, Duration window) {
         long now = clock.millis();
         if (hits.size() > 100_000) hits.clear(); // a crude cap on memory if keys are being sprayed
-        Deque<Long> times = hits.computeIfAbsent(key, k -> new ArrayDeque<>());
-        synchronized (times) {
+        boolean[] acquired = new boolean[1];
+        hits.compute(key, (k, known) -> {
+            Deque<Long> times = known == null ? new ArrayDeque<>() : known;
             while (!times.isEmpty() && times.peekFirst() <= now - window.toMillis()) times.pollFirst();
-            if (times.size() >= max) return false;
-            times.addLast(now);
-            return true;
-        }
+            acquired[0] = times.size() < max;
+            if (acquired[0]) times.addLast(now);
+            return times.isEmpty() ? null : times;
+        });
+        return acquired[0];
     }
 
-    /** Like {@link #tryAcquire} without recording a hit. */
-    public boolean isLimited(String key, int max, Duration window) {
-        long now = clock.millis();
-        Deque<Long> times = hits.get(key);
-        if (times == null) return false;
-        synchronized (times) {
-            while (!times.isEmpty() && times.peekFirst() <= now - window.toMillis()) times.pollFirst();
-            return times.size() >= max;
-        }
+    /** Takes back the latest hit for {@code key}: what it was recorded for did not count after all. */
+    public void release(String key) {
+        hits.computeIfPresent(key, (k, times) -> {
+            times.pollLast();
+            return times.isEmpty() ? null : times;
+        });
     }
 
     public void reset(String key) {

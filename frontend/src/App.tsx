@@ -4,20 +4,23 @@ import { ApiError, runAndWait } from './api';
 import { CodeEditor, type Marks } from './components/CodeEditor';
 import { Controls, SPEEDS } from './components/Controls';
 import { StatusBanner } from './components/StatusBanner';
-import { Visualizer } from './components/Visualizer';
+import { SmartView } from './components/SmartView';
+import { play } from './engine/java/adapter';
+import { buildEngine } from './engine/models';
 import { buildProgram, defaultInput, detect, harnessKey, InputError, signature, unsupported } from './leetcode/harness';
 import { SAMPLES } from './samples';
 import { useAuth } from './site/auth';
 import { tracker } from './site/client';
 import { ProblemBar } from './site/tracker/ProblemBar';
 import type { ProblemDetail } from './site/types';
-import { buildSteps, shortMethod, stateAt } from './trace/replay';
+import { buildSteps, shortMethod } from './trace/replay';
 import type { RunResult, RunStatus } from './trace/types';
 
 type Mode = 'edit' | 'running' | 'view';
 
 const DEFAULT_SAMPLE = SAMPLES.find((s) => s.name === 'BstInsert') ?? SAMPLES[0];
 const MAX_SOURCE = 50 * 1024;
+const MAX_NOTES = 8;
 
 const END_NOTES: Partial<Record<RunStatus, string>> = {
   completed: 'Program finished.',
@@ -37,6 +40,11 @@ export default function App() {
   const [apiError, setApiError] = useState<string | null>(null);
   // What ran: the code, plus the driver added for code without a main method.
   const [viewSource, setViewSource] = useState<string | null>(null);
+  // Where the user's code ends in what ran; the engine ignores the driver after it.
+  const [lastLine, setLastLine] = useState(Infinity);
+  // What the problem asks, pasted by the user: one of the things the choice of picture is based on.
+  const [statement, setStatement] = useState('');
+  const [chosenView, setChosenView] = useState<string | null>(null);
   const [inputs, setInputs] = useState<{ key: string; text: string }>(() => {
     const h = detect(DEFAULT_SAMPLE?.code ?? '');
     return { key: harnessKey(h), text: DEFAULT_SAMPLE?.input ?? defaultInput(h) };
@@ -76,6 +84,7 @@ export default function App() {
         setSavedCode(mine?.code ?? null);
         setSolved(!!mine?.solved);
         setSampleName('');
+        setStatement('');
         setCode(start);
         setInputs({ key: harnessKey(detect(start)), text: p.exampleInput });
         setResult(null);
@@ -105,7 +114,10 @@ export default function App() {
 
   const events = useMemo(() => result?.events ?? [], [result]);
   const steps = useMemo(() => buildSteps(events), [events]);
-  const current = useMemo(() => stateAt(events, steps, step), [events, steps, step]);
+  const analysis = result?.analysis;
+  const current = useMemo(() => play(events, steps, step, analysis, lastLine), [events, steps, step, analysis, lastLine]);
+  const problemText = [problem?.title, problem?.topics.join(', '), statement].filter(Boolean).join('\n');
+  const engine = useMemo(() => (result ? buildEngine(result, problemText, lastLine) : null), [result, problemText, lastLine]);
 
   useEffect(() => {
     if (!playing) return;
@@ -132,6 +144,7 @@ export default function App() {
     if (!s) return;
     if (slug) setParams({}, { replace: true });
     setSampleName(name);
+    setStatement('');
     setCode(s.code);
     setStdin(s.stdin);
     if (s.input !== undefined) setInputs({ key: harnessKey(detect(s.code)), text: s.input });
@@ -144,9 +157,10 @@ export default function App() {
   const run = async () => {
     let source = code;
     let startLine = 0;
+    let last = Infinity;
     if (needsInput) {
       try {
-        ({ source, startLine } = buildProgram(code, harness, inputText));
+        ({ source, startLine, lastLine: last } = buildProgram(code, harness, inputText));
       } catch (e) {
         if (!(e instanceof InputError)) throw e;
         setResult(null);
@@ -167,6 +181,8 @@ export default function App() {
     setRunStatus('queued');
     setSubmitted(code);
     setViewSource(source);
+    setLastLine(last);
+    setChosenView(null);
     try {
       const view = await runAndWait(source, needsInput ? '' : stdin, setRunStatus, ac.signal);
       const r = view.result;
@@ -283,11 +299,12 @@ export default function App() {
               <div className="notes">
                 {atEnd ? <div className="note end">{END_NOTES[result?.status ?? 'completed'] ?? 'Program finished.'}</div> : null}
                 {!atEnd && stepInfo?.method ? <div className="note where">In {shortMethod(stepInfo.method)}</div> : null}
-                {current.changes.notes.map((n, i) => (
-                  <div key={i} className="note">
-                    {n}
+                {current.events.slice(0, MAX_NOTES).map((e) => (
+                  <div key={e.id} className={`note op-${e.op}`}>
+                    {e.explanation}
                   </div>
                 ))}
+                {current.events.length > MAX_NOTES ? <div className="note where">…and {current.events.length - MAX_NOTES} more</div> : null}
               </div>
             </>
           ) : needsInput ? (
@@ -336,6 +353,21 @@ export default function App() {
             </details>
           )}
 
+          {mode !== 'view' ? (
+            <details className="stdin">
+              <summary>Problem statement (optional){statement.trim() !== '' ? ' ✓' : ''}</summary>
+              <textarea
+                value={statement}
+                onChange={(e) => setStatement(e.target.value)}
+                placeholder="Paste what the problem asks, for example from LeetCode"
+                aria-label="Problem statement"
+                rows={4}
+                disabled={mode !== 'edit'}
+              />
+              <div className="hint">Helps choose the picture when the code alone leaves it open. It stays in your browser.</div>
+            </details>
+          ) : null}
+
           <div className="output">
             <div className="col-title">Output</div>
             <pre>{mode === 'view' ? current.state.output : (result?.stdout ?? '')}</pre>
@@ -346,8 +378,8 @@ export default function App() {
         <section className="right">
           {apiError ? <div className="banner error">{apiError}</div> : null}
           {result ? <StatusBanner result={result} /> : null}
-          {mode === 'view' && result ? (
-            <Visualizer state={current.state} changes={current.changes} />
+          {mode === 'view' && engine ? (
+            <SmartView engine={engine} played={current} at={steps[step]?.eventIndex ?? -1} chosen={chosenView} onChoose={setChosenView} />
           ) : (
             <div className="placeholder">
               {mode === 'running' ? (
@@ -373,8 +405,8 @@ export default function App() {
                     example, then press <b>Visualize execution</b>.
                   </p>
                   <p className="muted">
-                    You can then step through it line by line and watch the call stack, the objects on the heap and the
-                    references between them change.
+                    The data structures it uses are recognized and drawn: arrays, grids, graphs, trees, recursion and more.
+                    Step through line by line, or open the Memory tab to see the stack and every object.
                   </p>
                 </>
               )}

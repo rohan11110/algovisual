@@ -3,6 +3,7 @@ package com.dsaviz.api.account;
 import com.dsaviz.api.AlgotrackProperties;
 import com.dsaviz.api.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +50,9 @@ public class AuthController {
             "profile", "profiles", "visualize", "visualizer", "u", "me", "root", "support", "help", "about", "algotrack",
             "questions", "contests", "leaderboard", "null", "undefined");
 
+    /** BCrypt reads no further than this. */
+    static final int MAX_PASSWORD_BYTES = 72;
+
     private static final Duration WINDOW = Duration.ofMinutes(15);
 
     private final UserStore users;
@@ -86,7 +90,9 @@ public class AuthController {
         if (displayName.isEmpty()) displayName = username;
         if (displayName.length() > 60) throw bad("name: at most 60 characters");
         if (password.length() < 8) throw bad("password: at least 8 characters");
-        if (password.length() > 72) throw bad("password: at most 72 characters");
+        if (tooLong(password)) {
+            throw bad("password: too long; at most 72 characters, and letters with accents or emoji count as 2 to 4");
+        }
         if (!throttle.tryAcquire("register:" + req.getRemoteAddr(), 10, Duration.ofHours(1))) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_requests", "too many sign-ups from here; try later");
         }
@@ -108,17 +114,18 @@ public class AuthController {
         String login = body.login().trim().toLowerCase(Locale.ROOT);
         String accountKey = "login:" + login;
         String addressKey = "login-ip:" + req.getRemoteAddr();
-        if (throttle.isLimited(accountKey, 10, WINDOW) || throttle.isLimited(addressKey, 50, WINDOW)) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_requests",
-                    "too many failed sign-ins; wait 15 minutes and try again");
+        // Counted before the password is checked, which is slow: guesses sent all at once would
+        // otherwise pass the limit together. A correct password takes its hits back.
+        if (!throttle.tryAcquire(addressKey, 50, WINDOW)) throw tooManySignIns();
+        if (!throttle.tryAcquire(accountKey, 10, WINDOW)) {
+            throttle.release(addressKey);
+            throw tooManySignIns();
         }
         Optional<UserStore.Row> row = login.contains("@") ? users.byEmail(login) : users.byUsernameWithHash(login);
-        boolean ok = passwords.matches(body.password(), row.map(UserStore.Row::passwordHash).orElse(dummyHash)) && row.isPresent();
-        if (!ok) {
-            throttle.tryAcquire(accountKey, Integer.MAX_VALUE, WINDOW);
-            throttle.tryAcquire(addressKey, Integer.MAX_VALUE, WINDOW);
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "wrong email/username or password");
-        }
+        boolean ok = passwords.matches(body.password(), row.map(UserStore.Row::passwordHash).orElse(dummyHash)) && row.isPresent()
+                && !tooLong(body.password()); // BCrypt would ignore the rest and accept it
+        if (!ok) throw new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "wrong email/username or password");
+        throttle.release(addressKey);
         throttle.reset(accountKey);
         return withSession(ResponseEntity.ok(), row.get().user());
     }
@@ -165,6 +172,15 @@ public class AuthController {
 
     private static String trim(String s) {
         return s == null ? "" : s.strip();
+    }
+
+    private static boolean tooLong(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES;
+    }
+
+    private static ApiException tooManySignIns() {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_requests",
+                "too many failed sign-ins; wait 15 minutes and try again");
     }
 
     private static ApiException bad(String message) {

@@ -2,14 +2,13 @@ package com.dsaviz.agent;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
-import java.util.Set;
 
 /** Instruments only classes compiled from the submission; JDK classes are never rewritten. */
 final class TraceTransformer implements ClassFileTransformer {
 
-    private final Set<String> userClasses;
+    private final UserClasses userClasses;
 
-    TraceTransformer(Set<String> userClasses) {
+    TraceTransformer(UserClasses userClasses) {
         this.userClasses = userClasses;
     }
 

@@ -161,4 +161,45 @@ class TraceShapeTest {
         assertTrue(f.locals.get("flag").booleanValue());
         assertEquals(-56, f.locals.get("b").intValue());
     }
+
+    private static List<JsonNode> ofType(RunResult r, String type) {
+        return r.events().stream().filter(e -> e.get("type").stringValue().equals(type)).toList();
+    }
+
+    @Test
+    void operationsSayWhichMethodWasCalledAndWhatItGave() throws Exception {
+        List<String> calls = ofType(TestSupport.run("GraphBfs"), "op").stream()
+                .map(e -> e.get("method").stringValue() + e.get("args") + " " + e.get("result")).toList();
+        assertTrue(calls.contains("poll[] 0"), calls.toString());
+        assertTrue(calls.contains("add[0] true"), calls.toString());
+        assertTrue(calls.contains("add[0] false"), "adding a visited node again is recorded: " + calls);
+    }
+
+    @Test
+    void readsNameTheCellsALineUsed() throws Exception {
+        RunResult r = TestSupport.run("GridPathsDp");
+        // t[1][1] = min(t[0][1], t[1][0]) + cost[1][1]: three cells read, then 7 written to column 1.
+        List<JsonNode> events = r.events();
+        int at = 0;
+        while (!(events.get(at).get("type").stringValue().equals("line") && events.get(at).get("line").intValue() == 15)) at++;
+        JsonNode reads = events.get(at + 1);
+        assertEquals("reads", reads.get("type").stringValue());
+        assertEquals(List.of(1, 0, 1), reads.get("cells").valueStream().map(c -> c.get(1).intValue()).toList());
+        assertEquals(3, reads.get("cells").valueStream().map(c -> c.get(0).stringValue()).distinct().count());
+        JsonNode write = events.get(at + 2);
+        assertEquals("arrayWrite", write.get("type").stringValue());
+        assertEquals(7, write.get("value").intValue());
+        assertEquals(reads.get("cells").get(1).get(0), write.get("id"), "t[1][0] is in the row written to");
+    }
+
+    @Test
+    void aClassExtendingACollectionShowsItsContentsAndItsFields() throws Exception {
+        RunResult r = TestSupport.run("LruCache");
+        TraceReplayer t = beforeReturnOf(r, "LruCache.main");
+        HeapObject cache = t.heap().values().stream().filter(o -> o.className.equals("LruCache$Cache")).findFirst().orElseThrow();
+        assertEquals("map", cache.kind);
+        JsonNode made = ofType(r, "new").stream().filter(e -> e.get("class").stringValue().equals("LruCache$Cache")).findFirst().orElseThrow();
+        assertTrue(made.get("fields").has("limit"));
+        assertTrue(ofType(r, "collectionChange").size() >= 3, "entries were recorded");
+    }
 }

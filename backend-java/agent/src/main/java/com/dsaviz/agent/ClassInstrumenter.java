@@ -1,6 +1,5 @@
 package com.dsaviz.agent;
 
-import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -17,7 +16,7 @@ final class ClassInstrumenter {
 
     private ClassInstrumenter() {}
 
-    static byte[] instrument(byte[] bytes, Set<String> userClasses) {
+    static byte[] instrument(byte[] bytes, UserClasses userClasses) {
         ClassReader reader = new ClassReader(bytes);
         ClassNode cn = new ClassNode();
         reader.accept(cn, ClassReader.EXPAND_FRAMES);

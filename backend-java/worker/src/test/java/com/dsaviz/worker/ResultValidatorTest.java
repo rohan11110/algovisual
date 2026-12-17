@@ -19,7 +19,7 @@ class ResultValidatorTest {
 
     private static String result(String status, String events) {
         return """
-                {"version":1,"status":"%s","truncated":false,"limit":null,"exitCode":0,"stdout":"","stderr":"",
+                {"version":2,"status":"%s","truncated":false,"limit":null,"exitCode":0,"stdout":"","stderr":"",
                  "compileErrors":[],"error":null,"events":%s,"warnings":[],"timing":{"compileMs":1,"runMs":1}}
                 """.formatted(status, events);
     }
@@ -68,9 +68,35 @@ class ResultValidatorTest {
     }
 
     @Test
+    void checksOperationsAndReads() {
+        String op = "[{\"seq\":1,\"type\":\"op\",\"id\":\"o1\",\"method\":\"push\",\"args\":[%s],\"result\":null}]";
+        assertEquals("completed", check(result("completed", op.formatted("1"))).status());
+        assertEquals("internal_error", check(result("completed", op.formatted("{\"ref\":\"x\"}"))).status());
+        String reads = "[{\"seq\":1,\"type\":\"reads\",\"cells\":[%s]}]";
+        assertEquals("completed", check(result("completed", reads.formatted("[\"o1\",0]"))).status());
+        assertEquals("internal_error", check(result("completed", reads.formatted("[\"o1\",-1]"))).status());
+        assertEquals("internal_error", check(result("completed", reads.formatted("[0,\"o1\"]"))).status());
+    }
+
+    @Test
+    void checksTheAnalysisOfTheSource() {
+        String ok = """
+                {"types":[],"methods":[],"loops":[],"branches":[],"variables":[{"scope":"Main.f","name":"x","type":"int[]",
+                 "shape":"array","line":3,"indexes":[["i"]],"facts":[{"kind":"swap","line":4,"text":"x[i] = x[j]","vars":[]}]}]}
+                """;
+        String with = result("completed", "[]").replace("\"warnings\":[]", "\"warnings\":[],\"analysis\":" + ok);
+        RunResult r = check(with);
+        assertEquals("completed", r.status());
+        assertEquals("x", r.analysis().variables().get(0).name());
+        assertEquals("internal_error", check(with.replace("\"shape\":\"array\"", "\"shape\":\"evil\"")).status());
+        assertEquals("internal_error", check(with.replace("\"kind\":\"swap\"", "\"kind\":\"evil\"")).status());
+        assertEquals("internal_error", check(with.replace("x[i] = x[j]", "x".repeat(500))).status());
+    }
+
+    @Test
     void rejectsNonFinalStatusAndUnknownVersion() {
         assertEquals("internal_error", check(result("running", "[]")).status());
-        assertEquals("internal_error", check(result("completed", "[]").replace("\"version\":1", "\"version\":9")).status());
+        assertEquals("internal_error", check(result("completed", "[]").replace("\"version\":2", "\"version\":9")).status());
     }
 
     @Test

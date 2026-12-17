@@ -36,6 +36,8 @@ export interface Program {
   source: string;
   /** The driver line that calls the user's code; the visualization starts there. */
   startLine: number;
+  /** The last line of the user's own code; what comes after it was added here. */
+  lastLine: number;
 }
 
 export class InputError extends Error {}
@@ -302,7 +304,10 @@ export function unsupported(h: Harness): string[] {
 
 /** A number keeps its text, so long values do not lose precision. */
 export class Num {
-  constructor(readonly raw: string) {}
+  readonly raw: string;
+  constructor(raw: string) {
+    this.raw = raw;
+  }
   get isInteger(): boolean {
     return /^-?\d+$/.test(this.raw);
   }
@@ -312,7 +317,10 @@ export type Value = null | boolean | string | Num | Value[];
 
 class Reader {
   i = 0;
-  constructor(readonly s: string) {}
+  readonly s: string;
+  constructor(s: string) {
+    this.s = s;
+  }
   skip() {
     while (this.i < this.s.length && /[\s,]/.test(this.s[this.i])) this.i++;
   }
@@ -705,7 +713,7 @@ function designBody(h: Extract<Harness, { kind: 'design' }>, args: Arg[], needs:
 
 /** The program to run: the code as written, plus a driver that calls it with these inputs. */
 export function buildProgram(code: string, h: Harness, inputText: string): Program {
-  if (h.kind === 'main') return { source: code, startLine: 0 };
+  if (h.kind === 'main') return { source: code, startLine: 0, lastLine: Infinity };
   if (h.kind === 'none') throw new InputError(h.reason);
   const args = parseInput(inputText);
   const needs: Needs = { tree: false, list: false, cycle: false, find: false };
@@ -744,7 +752,7 @@ export function buildProgram(code: string, h: Harness, inputText: string): Progr
   lines.push('    }');
   for (const hp of helpers) lines.push('', hp);
   lines.push('}', '');
-  return { source: lines.join('\n'), startLine };
+  return { source: lines.join('\n'), startLine, lastLine: head.split('\n').length };
 }
 
 // ---------------------------------------------------------------------------------------------

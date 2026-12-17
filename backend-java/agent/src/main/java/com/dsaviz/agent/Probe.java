@@ -38,6 +38,8 @@ public final class Probe {
     private static final int TRACK_MAX_LENGTH = 10_000;
     private static final long SHADOW_BUDGET = 1_000_000;
     private static final int MAX_STRING = 10_000;
+    /** Array reads reported between two other events; a tight one-line loop can make thousands. */
+    private static final int MAX_READS = 64;
 
     private static final Object LOCK = new Object();
     private static volatile Thread owner;
@@ -69,6 +71,11 @@ public final class Probe {
     private static final IdentityHashMap<Object, Tracked> TRACKED = new IdentityHashMap<>();
     private static final List<Tracked> TRACKED_ORDER = new ArrayList<>();
     private static long shadowElements;
+    private static final StringBuilder READS = new StringBuilder();
+    private static int readCount;
+    private static Object lastReadArray;
+    private static int lastReadIndex;
+    private static final Map<Class<?>, Boolean> READABLE = new HashMap<>();
     private static final IdentityHashMap<Throwable, Boolean> REPORTED = new IdentityHashMap<>();
     private static final Map<Class<?>, Field[]> INSTANCE_FIELDS = new HashMap<>();
     private static final Map<String, Field> FIELD_CACHE = new HashMap<>();
@@ -367,6 +374,59 @@ public final class Probe {
         }
     }
 
+    /**
+     * An array element is about to be read. Reads are collected and written as one event before the
+     * next change. Reading a row of a 2D array only leads to the element, so it is left out.
+     */
+    public static void arrayLoad(Object arr, int index) {
+        if (arr == null || Thread.currentThread() != owner) return;
+        synchronized (LOCK) {
+            if (disabled || busy || readCount >= MAX_READS || arr == lastReadArray && index == lastReadIndex) return;
+            busy = true;
+            try {
+                if (index < 0 || index >= Array.getLength(arr) || arr.getClass().getComponentType().isArray()) return;
+                if (readCount++ > 0) READS.append(',');
+                READS.append("[\"o").append(idOf(arr)).append("\",").append(index).append(']');
+                lastReadArray = arr;
+                lastReadIndex = index;
+            } catch (Throwable t) {
+                fail(t);
+            } finally {
+                busy = false;
+            }
+        }
+    }
+
+    /** A collection method returned. Its effect on the contents is a separate event, written first. */
+    public static void operation(Object result, Object target, Object[] args, String name) {
+        if (target == null || Thread.currentThread() != owner) return;
+        synchronized (LOCK) {
+            if (disabled || busy) return;
+            busy = true;
+            try {
+                dirty = true;
+                rescan();
+                if (!isContainer(target)) return;
+                StringBuilder b = new StringBuilder(96);
+                idField(b, target);
+                b.append(",\"method\":");
+                str(b, name);
+                b.append(",\"args\":[");
+                for (int i = 0; i < args.length; i++) {
+                    if (i > 0) b.append(',');
+                    encode(b, args[i]);
+                }
+                b.append("],\"result\":");
+                encode(b, result);
+                emit("op", b);
+            } catch (Throwable t) {
+                fail(t);
+            } finally {
+                busy = false;
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ frames
 
     /**
@@ -469,7 +529,7 @@ public final class Probe {
                 shadowElements += len;
                 track(o, id, TrackKind.ARRAY, copy);
             }
-        } else if (jdk && (o instanceof Collection<?> || o instanceof Map<?, ?>)) {
+        } else if (isContainer(o)) {
             int size = o instanceof Collection<?> col ? col.size() : ((Map<?, ?>) o).size();
             b.append(",\"kind\":\"").append(collectionKind(o)).append("\",\"class\":");
             str(b, c.getName());
@@ -477,6 +537,10 @@ public final class Probe {
             String contents = contents(o);
             b.append(o instanceof Map<?, ?> ? ",\"entries\":" : ",\"values\":").append(contents);
             if (size > MAX_SHOWN) b.append(",\"truncated\":true");
+            if (!jdk && instanceFields(c).length > 0) {
+                b.append(",\"fields\":");
+                fields(b, o, c);
+            }
             track(o, id, TrackKind.COLLECTION, contents);
         } else if (o instanceof StringBuilder || o instanceof StringBuffer) {
             String text = cap(o.toString());
@@ -493,25 +557,55 @@ public final class Probe {
         } else if (!jdk) {
             b.append(",\"kind\":\"object\",\"class\":");
             str(b, c.getTypeName());
-            b.append(",\"fields\":{");
-            boolean first = true;
-            for (Field f : instanceFields(c)) {
-                if (!first) b.append(',');
-                first = false;
-                str(b, f.getName());
-                b.append(':');
-                try {
-                    encode(b, f.get(o));
-                } catch (IllegalAccessException e) {
-                    b.append("null");
-                }
-            }
-            b.append('}');
+            b.append(",\"fields\":");
+            fields(b, o, c);
         } else {
             b.append(",\"kind\":\"opaque\",\"class\":");
             str(b, c.getTypeName());
         }
         writeEvent("new", b);
+    }
+
+    private static void fields(StringBuilder b, Object o, Class<?> c) {
+        b.append('{');
+        boolean first = true;
+        for (Field f : instanceFields(c)) {
+            if (!first) b.append(',');
+            first = false;
+            str(b, f.getName());
+            b.append(':');
+            try {
+                encode(b, f.get(o));
+            } catch (IllegalAccessException e) {
+                b.append("null");
+            }
+        }
+        b.append('}');
+    }
+
+    /**
+     * A collection or map whose contents can be read without running user code: a JDK one, or a
+     * user class that extends a concrete java.util class and keeps its way of listing contents
+     * (class LRUCache extends LinkedHashMap).
+     */
+    private static boolean isContainer(Object o) {
+        if (!(o instanceof Collection<?>) && !(o instanceof Map<?, ?>)) return false;
+        Class<?> c = o.getClass();
+        if (c.getClassLoader() == null) return true;
+        return READABLE.computeIfAbsent(c, k -> {
+            while (k.getClassLoader() != null) {
+                for (String name : List.of("iterator", "toArray", "size", "entrySet")) {
+                    try {
+                        k.getDeclaredMethod(name);
+                        return false;
+                    } catch (NoSuchMethodException expected) {
+                        // inherited
+                    }
+                }
+                k = k.getSuperclass();
+            }
+            return k.getPackageName().equals("java.util") && !Modifier.isAbstract(k.getModifiers());
+        });
     }
 
     private static void track(Object o, int id, TrackKind kind, Object shadow) {
@@ -765,6 +859,7 @@ public final class Probe {
     private static void emit(String type, CharSequence body) {
         flushOutput();
         flushPending();
+        flushReads();
         writeEvent(type, body);
     }
 
@@ -773,6 +868,15 @@ public final class Probe {
         line.append("{\"seq\":").append(++seq).append(",\"type\":\"").append(type).append('"').append(body).append('}');
         if (out.bytes() + line.length() > cfg.maxBytes) halt("traceSize");
         out.writeLine(line);
+    }
+
+    private static void flushReads() {
+        if (readCount == 0) return;
+        String reads = READS.toString();
+        READS.setLength(0);
+        readCount = 0;
+        lastReadArray = null;
+        writeEvent("reads", ",\"cells\":[" + reads + "]");
     }
 
     private static void flushOutput() {
@@ -844,6 +948,8 @@ public final class Probe {
     private static void settle() {
         if (dirty) rescan();
         flushOutput();
+        flushPending();
+        flushReads();
         out.flush();
     }
 
@@ -855,6 +961,8 @@ public final class Probe {
             try {
                 if (dirty) rescan();
                 flushOutput();
+                flushPending();
+                flushReads();
             } catch (Throwable t) {
                 writeAgentError("finish failed: " + t);
             }

@@ -50,7 +50,10 @@ public final class ResultValidator {
     }
 
     private static void check(RunResult r) throws TraceFormatException {
-        if (r.version() != RunResult.FORMAT_VERSION) throw new TraceFormatException("unsupported version");
+        if (r.version() != RunResult.FORMAT_VERSION) {
+            throw new TraceFormatException("trace format " + r.version() + " instead of " + RunResult.FORMAT_VERSION
+                    + "; rebuild the sandbox image with scripts/build-image.sh");
+        }
         RunStatus status = RunStatus.fromWire(r.status());
         if (!status.isFinal()) throw new TraceFormatException("status is not final");
         if (r.limit() != null && !LIMITS.contains(r.limit())) throw new TraceFormatException("unknown limit");
@@ -65,6 +68,7 @@ public final class ResultValidator {
         if (r.error() != null && (len(r.error().type()) > 500 || len(r.error().message()) > 10_000)) {
             throw new TraceFormatException("bad error");
         }
+        if (r.analysis() != null) r.analysis().validate();
         TraceValidator.validateEvents(r.events());
     }
 

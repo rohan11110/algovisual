@@ -1,5 +1,6 @@
 package com.dsaviz.runner;
 
+import com.dsaviz.trace.CodeAnalysis;
 import com.dsaviz.trace.RunResult.CompileError;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
@@ -30,7 +31,8 @@ public final class SourceCompiler {
 
     private static final int MAX_ERRORS = 50;
 
-    public record Result(boolean ok, String fileName, List<CompileError> errors) {}
+    /** @param analysis null if the code did not compile or could not be analyzed */
+    public record Result(boolean ok, String fileName, List<CompileError> errors, CodeAnalysis analysis) {}
 
     public Result compile(String code, Path srcDir, Path classesDir) throws IOException {
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
@@ -51,14 +53,48 @@ public final class SourceCompiler {
                     "-Xmaxerrs", Integer.toString(MAX_ERRORS),
                     "-nowarn", "-Xlint:none",
                     "-d", classesDir.toString());
-            boolean ok = javac.getTask(null, fm, diags, options, null, fm.getJavaFileObjects(source)).call();
+            // The steps of task.call(), taken apart so the checked syntax tree can be read before
+            // code generation rewrites it.
+            JavacTask task = (JavacTask) javac.getTask(null, fm, diags, options, null, fm.getJavaFileObjects(source));
+            CodeAnalysis analysis = null;
+            List<CompilationUnitTree> units = new ArrayList<>();
+            boolean ok;
+            try {
+                task.parse().forEach(units::add);
+                ok = !hasErrors(diags);
+                if (ok) {
+                    task.analyze();
+                    ok = !hasErrors(diags);
+                }
+                if (ok) {
+                    analysis = units.isEmpty() ? null : analyze(task, units.getFirst());
+                    task.generate();
+                    ok = !hasErrors(diags);
+                }
+            } catch (IllegalStateException | StackOverflowError e) {
+                // javac gave up, for example on code nested deeper than its stack allows.
+                ok = false;
+            }
             List<CompileError> errors = new ArrayList<>();
             for (Diagnostic<? extends JavaFileObject> d : diags.getDiagnostics()) {
                 if (d.getKind() != Diagnostic.Kind.ERROR) continue;
                 errors.add(new CompileError(d.getLineNumber(), d.getColumnNumber(), d.getMessage(Locale.ROOT)));
             }
-            if (!ok && errors.isEmpty()) errors.add(new CompileError(0, 0, "compilation failed"));
-            return new Result(ok, source.getFileName().toString(), errors);
+            if (!ok && errors.isEmpty()) errors.add(new CompileError(0, 0, "The compiler could not handle this program, perhaps because its code is nested too deeply."));
+            return new Result(ok, source.getFileName().toString(), errors, analysis);
+        }
+    }
+
+    private static boolean hasErrors(DiagnosticCollector<JavaFileObject> diags) {
+        return diags.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR);
+    }
+
+    /** The program still runs if its analysis fails; the client then falls back to the memory view. */
+    private static CodeAnalysis analyze(JavacTask task, CompilationUnitTree unit) {
+        try {
+            return SourceAnalyzer.analyze(task, unit);
+        } catch (RuntimeException | StackOverflowError e) {
+            return null;
         }
     }
 

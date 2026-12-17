@@ -2,7 +2,6 @@ package com.dsaviz.api.stats;
 
 import com.dsaviz.api.AlgotrackProperties;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,9 +9,17 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.stereotype.Component;
 
-/** The real transport: java.net.http with a timeout and a cap on response size. */
+/**
+ * The real transport: java.net.http with a cap on response size and two time limits. The request's own
+ * timeout ends when the headers arrive, so a server that then stalls is stopped by a limit on the
+ * whole exchange, twice as long.
+ */
 @Component
 public class HttpTransport implements Transport {
 
@@ -36,14 +43,18 @@ public class HttpTransport implements Transport {
                 .header("Accept", "application/json");
         headers.forEach(req::header);
         req.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        CompletableFuture<HttpResponse<byte[]>> exchange = client.sendAsync(req.build(),
+                HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), MAX_RESPONSE_BYTES));
         try {
-            HttpResponse<InputStream> res = client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
-            try (InputStream in = res.body()) {
-                byte[] bytes = in.readNBytes(MAX_RESPONSE_BYTES + 1);
-                if (bytes.length > MAX_RESPONSE_BYTES) throw new IOException("response larger than " + MAX_RESPONSE_BYTES + " bytes");
-                return new Response(res.statusCode(), new String(bytes, StandardCharsets.UTF_8));
-            }
+            HttpResponse<byte[]> res = exchange.get(timeout.multipliedBy(2).toMillis(), TimeUnit.MILLISECONDS);
+            return new Response(res.statusCode(), new String(res.body(), StandardCharsets.UTF_8));
+        } catch (TimeoutException e) {
+            exchange.cancel(true); // also closes the connection
+            throw new IOException("the response did not arrive in time", e);
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException io ? io : new IOException(e.getCause());
         } catch (InterruptedException e) {
+            exchange.cancel(true);
             Thread.currentThread().interrupt();
             throw new IOException("interrupted", e);
         }

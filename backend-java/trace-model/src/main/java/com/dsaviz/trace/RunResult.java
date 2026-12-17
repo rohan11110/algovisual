@@ -4,7 +4,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The result of one run, in trace format version 1.
+ * The result of one run, in trace format version 2.
  *
  * @param status     one of the {@link RunStatus} wire values
  * @param truncated  true when the trace stops before the program did
@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
  * @param exitCode   the program's exit code, or null if it never ran or was killed
  * @param error      the uncaught exception for runtime_error, or a message for internal_error
  * @param events     ordered trace events; see docs/trace-format.md
+ * @param analysis   what static analysis found in the source, or null if it was not available
  */
 public record RunResult(
         int version,
@@ -25,9 +26,10 @@ public record RunResult(
         ErrorInfo error,
         List<JsonNode> events,
         List<String> warnings,
-        Timing timing) {
+        Timing timing,
+        CodeAnalysis analysis) {
 
-    public static final int FORMAT_VERSION = 1;
+    public static final int FORMAT_VERSION = 2;
 
     public record CompileError(long line, long column, String message) {}
 
@@ -45,7 +47,7 @@ public record RunResult(
 
     public static RunResult failure(RunStatus status, String message) {
         return new RunResult(FORMAT_VERSION, status.wire(), false, null, null, "", "", List.of(),
-                new ErrorInfo("internal", message), List.of(), List.of(), new Timing(0, 0));
+                new ErrorInfo("internal", message), List.of(), List.of(), new Timing(0, 0), null);
     }
 
     public RunStatus runStatus() {

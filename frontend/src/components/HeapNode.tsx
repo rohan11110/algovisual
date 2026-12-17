@@ -95,25 +95,8 @@ export function HeapNode({ object: o, state, changes, drawn, vertical }: Props) 
         );
       break;
     }
-    case 'object': {
-      const fields = [...o.fields];
-      body =
-        fields.length === 0 ? null : (
-          <table className="fields">
-            <tbody>
-              {fields.map(([name, v]) => (
-                <tr key={name} className={slotChanged(name) ? 'changed' : undefined}>
-                  <th>{name}</th>
-                  <td>
-                    <ValueView value={v} state={state} drawn={drawn} changed={slotChanged(name)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        );
-      break;
-    }
+    case 'object':
+      break; // its fields, below
     case 'text':
       body = <div className="text">{JSON.stringify(o.text)}</div>;
       break;
@@ -121,9 +104,26 @@ export function HeapNode({ object: o, state, changes, drawn, vertical }: Props) 
       body = null;
   }
 
+  // A class that extends a collection has fields of its own as well as contents.
+  const fields = o.fields.size > 0 ? (
+    <table className="fields">
+      <tbody>
+        {[...o.fields].map(([name, v]) => (
+          <tr key={name} className={slotChanged(name) ? 'changed' : undefined}>
+            <th>{name}</th>
+            <td>
+              <ValueView value={v} state={state} drawn={drawn} changed={slotChanged(name)} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : null;
+
   return (
     <div className={`node kind-${o.kind}${isNew ? ' fresh' : ''}`} data-node={o.id}>
       <div className="node-title">{title(o)}</div>
+      {fields}
       {body}
     </div>
   );

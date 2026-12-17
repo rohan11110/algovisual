@@ -1,4 +1,4 @@
-// Trace format version 1. See backend-java/docs/trace-format.md.
+// Trace format version 2. See backend-java/docs/trace-format.md.
 
 export type RunStatus =
   | 'queued'
@@ -40,6 +40,8 @@ export type TraceEvent =
   | { seq: number; type: 'staticWrite'; class: string; field: string; old: Value; value: Value }
   | { seq: number; type: 'collectionChange'; id: string; old: Value[] | [Value, Value][]; value: Value[] | [Value, Value][] }
   | { seq: number; type: 'textChange'; id: string; old: string; value: string }
+  | { seq: number; type: 'op'; id: string; method: string; args: Value[]; result: Value }
+  | { seq: number; type: 'reads'; cells: [string, number][] }
   | { seq: number; type: 'output'; text: string };
 
 export type ObjectKind =
@@ -83,6 +85,74 @@ export interface RunResult {
   events: TraceEvent[];
   warnings: string[];
   timing: { compileMs: number; runMs: number };
+  /** What static analysis found in the source; null if it was not available. */
+  analysis?: CodeAnalysis | null;
+}
+
+export type Shape =
+  | 'scalar' | 'text' | 'array' | 'array2d' | 'arrayNd' | 'list' | 'nestedList' | 'linkedList' | 'stack' | 'queue'
+  | 'deque' | 'heap' | 'map' | 'set' | 'node' | 'object';
+
+export type FactKind =
+  | 'recurrence' | 'memo' | 'neighbours' | 'adjacency' | 'edgeList' | 'visited' | 'heapIndex' | 'halving' | 'swap' | 'compare';
+
+/** How the code uses a variable. What `vars` holds depends on the kind: see trace-format.md. */
+export interface Fact {
+  kind: FactKind;
+  line: number;
+  text: string;
+  vars: string[];
+}
+
+export interface VariableInfo {
+  scope: string;
+  name: string;
+  type: string;
+  shape: Shape;
+  line: number;
+  indexes: string[][];
+  facts: Fact[];
+}
+
+export interface TypeInfo {
+  name: string;
+  line: number;
+  fields: { name: string; type: string; link: 'one' | 'many' | null }[];
+}
+
+export interface MethodInfo {
+  name: string;
+  startLine: number;
+  endLine: number;
+  params: string[];
+  selfCalls: number;
+  callInLoop: boolean;
+  mutual: boolean;
+}
+
+export interface LoopInfo {
+  kind: string;
+  startLine: number;
+  endLine: number;
+  bodyLine: number;
+  text: string;
+}
+
+export interface BranchInfo {
+  line: number;
+  text: string;
+  thenStart: number;
+  thenEnd: number;
+  elseStart: number;
+  elseEnd: number;
+}
+
+export interface CodeAnalysis {
+  types: TypeInfo[];
+  methods: MethodInfo[];
+  variables: VariableInfo[];
+  loops: LoopInfo[];
+  branches: BranchInfo[];
 }
 
 export interface RunView {

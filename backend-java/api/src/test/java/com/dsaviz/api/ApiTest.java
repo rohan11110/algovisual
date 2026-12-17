@@ -77,7 +77,7 @@ class ApiTest {
         }
         assertEquals("completed", run.get("status").stringValue(), run.toString());
         JsonNode result = run.get("result");
-        assertEquals(1, result.get("version").intValue());
+        assertEquals(2, result.get("version").intValue());
         assertEquals("1 3\n", result.get("stdout").stringValue());
         JsonNode events = result.get("events");
         assertTrue(events.size() > 10);
