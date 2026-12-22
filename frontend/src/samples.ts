@@ -23,8 +23,9 @@ const leetcodeInputs = import.meta.glob('./leetcode/examples/*.input', {
   eager: true,
 }) as Record<string, string>;
 
-const LEETCODE_ORDER = ['TwoSum', 'ReverseLinkedList', 'MaxDepthBinaryTree', 'NumberOfIslands', 'Subsets', 'ClimbingStairs',
-  'MergeIntervals', 'RotateArray', 'GroupAnagrams', 'LinkedListCycle', 'LowestCommonAncestor', 'LRUCache'];
+const LEETCODE_ORDER = ['TwoSum', 'LongestSubstring', 'ValidPalindrome', 'ReverseLinkedList', 'MaxDepthBinaryTree', 'NumberOfIslands', 'Subsets', 'ClimbingStairs',
+  'MergeIntervals', 'RotateArray', 'GroupAnagrams', 'LinkedListCycle', 'LowestCommonAncestor', 'LRUCache',
+  'RedundantConnection', 'RangeSumQuery', 'CountSmallerNumbers', 'SingleNumber'];
 
 export interface Sample {
   name: string;

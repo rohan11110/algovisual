@@ -121,6 +121,9 @@ export function profile(events: TraceEvent[], analysis: CodeAnalysis | null | un
       case 'collectionChange':
         contained((e.value as (Value | [Value, Value])[]).flat() as Value[]);
         break;
+      case 'textChange':
+        if (user) use(e.id)[e.value.length < e.old.length ? 'removeOther' : 'writes']++;
+        break;
       case 'reads':
         if (user) for (const [id] of e.cells) use(id).reads++;
         break;

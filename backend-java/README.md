@@ -75,7 +75,7 @@ curl -s http://127.0.0.1:8080/api/v1/health
 
 | Endpoint | Responses |
 |---|---|
-| `POST /api/v1/runs` `{"code": "...", "stdin": "..."}` | 202 with id; 400 invalid; 411 no Content-Length; 413 too large; 429 queue full |
+| `POST /api/v1/runs` `{"code": "...", "stdin": "...", "mode": "trace"}` (`mode` is optional; `count` only counts steps) | 202 with id; 400 invalid; 411 no Content-Length; 413 too large; 429 queue full |
 | `GET /api/v1/runs/{id}` | 200; 404 (results expire after 15 minutes) |
 | `GET /api/v1/health` | 200 |
 
@@ -188,7 +188,7 @@ Below 55% confidence the memory view (stack and objects) is shown instead. Anoth
 its own analyzer, tracer and adapter; the rest stays. After changing the agent or the runner, rebuild
 the sandbox image with `scripts/build-image.sh`: the API rejects results in an older format.
 
-`frontend/src/engine/classify.test.ts` lists the expected choice for 55 recorded programs. Regenerate
+`frontend/src/engine/classify.test.ts` lists the expected choice for 61 recorded programs. Regenerate
 the recordings with `npm run fixtures` in `frontend/` after `mvn package`.
 
 ## Findings while building

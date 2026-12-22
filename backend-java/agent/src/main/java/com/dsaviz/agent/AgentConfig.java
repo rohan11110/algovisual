@@ -2,7 +2,7 @@ package com.dsaviz.agent;
 
 import java.nio.file.Path;
 
-/** Agent arguments: {@code trace=<file>,classes=<dir>,maxSteps=..,maxDepth=..,maxBytes=..,maxOutput=..,maxObjects=..}. */
+/** Agent arguments: {@code trace=<file>,classes=<dir>,maxSteps=..,maxDepth=..,maxBytes=..,maxOutput=..,maxObjects=..,count=..}. */
 final class AgentConfig {
     Path traceFile;
     Path classesDir;
@@ -11,6 +11,8 @@ final class AgentConfig {
     long maxBytes = 5L * 1024 * 1024;
     int maxOutput = 64 * 1024;
     int maxObjects = 100_000;
+    /** Count steps instead of recording events. */
+    boolean count;
 
     static AgentConfig parse(String args) {
         AgentConfig c = new AgentConfig();
@@ -28,6 +30,7 @@ final class AgentConfig {
                 case "maxBytes" -> c.maxBytes = Long.parseLong(v);
                 case "maxOutput" -> c.maxOutput = Integer.parseInt(v);
                 case "maxObjects" -> c.maxObjects = Integer.parseInt(v);
+                case "count" -> c.count = Boolean.parseBoolean(v);
                 default -> throw new IllegalArgumentException("unknown agent argument: " + k);
             }
         }

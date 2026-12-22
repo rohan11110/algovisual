@@ -9,6 +9,8 @@ const dir = join(__dirname, 'examples');
 
 const EXPECTED: Record<string, string> = {
   TwoSum: '[0, 1]\n',
+  LongestSubstring: '3\n',
+  ValidPalindrome: 'true\n',
   ReverseLinkedList: '[5, 4, 3, 2, 1]\n',
   MaxDepthBinaryTree: '3\n',
   NumberOfIslands: '3\n',
@@ -18,6 +20,10 @@ const EXPECTED: Record<string, string> = {
   MergeIntervals: '[[1, 6], [8, 10], [15, 18]]\n',
   LinkedListCycle: 'true\n',
   RotateArray: 'nums = [5, 6, 7, 1, 2, 3, 4]\n',
+  RedundantConnection: '[2, 3]\n',
+  RangeSumQuery: 'sumRange(1,3) = 15\nsumRange(0,4) = 26\n',
+  CountSmallerNumbers: '[2, 1, 1, 0]\n',
+  SingleNumber: '4\n',
   GroupAnagrams: '',
   LowestCommonAncestor: '',
 };

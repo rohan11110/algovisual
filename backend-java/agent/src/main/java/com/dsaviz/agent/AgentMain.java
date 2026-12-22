@@ -10,7 +10,8 @@ public final class AgentMain {
     public static void premain(String agentArgs, Instrumentation inst) throws Exception {
         AgentConfig cfg = AgentConfig.parse(agentArgs);
         UserClasses userClasses = UserClasses.scan(cfg.classesDir);
-        Probe.init(cfg);
-        inst.addTransformer(new TraceTransformer(userClasses), false);
+        if (cfg.count) Counter.init(cfg);
+        else Probe.init(cfg);
+        inst.addTransformer(new TraceTransformer(userClasses, cfg.count), false);
     }
 }

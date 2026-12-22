@@ -15,6 +15,8 @@ export function ProblemBar({
   solved,
   onSolved,
   signedIn,
+  restored,
+  onDiscard,
 }: {
   problem: ProblemDetail;
   code: string;
@@ -23,6 +25,9 @@ export function ProblemBar({
   solved: boolean;
   onSolved: (solved: boolean) => void;
   signedIn: boolean;
+  /** The editor opened with code that was never saved, instead of the saved solution. */
+  restored: boolean;
+  onDiscard: () => void;
 }) {
   const location = useLocation();
   const [busy, setBusy] = useState<'code' | 'solved' | null>(null);
@@ -74,6 +79,14 @@ export function ProblemBar({
         Problem on LeetCode<span aria-hidden="true"> ↗</span>
       </a>
       <span className="spacer" />
+      {restored && dirty ? (
+        <span className="muted">
+          Your unsaved code was restored.{' '}
+          <button className="link" onClick={onDiscard}>
+            {savedCode !== null ? 'Use the saved version' : 'Start over'}
+          </button>
+        </span>
+      ) : null}
       {signedIn ? (
         <>
           <span className={`save-state ${error ? 'bad' : 'muted'}`} role="status">

@@ -18,6 +18,7 @@ public final class ResultValidator {
     private static final Set<String> LIMITS = Set.of("steps", "depth", "traceSize", "objects");
     private static final int MAX_TEXT = 128 * 1024;
     private static final int MAX_LIST = 200;
+    private static final int MAX_COUNTS = 1_000;
 
     private final int maxResultBytes;
 
@@ -67,6 +68,10 @@ public final class ResultValidator {
         }
         if (r.error() != null && (len(r.error().type()) > 500 || len(r.error().message()) > 10_000)) {
             throw new TraceFormatException("bad error");
+        }
+        if (r.counts().size() > MAX_COUNTS) throw new TraceFormatException("too many counts");
+        for (RunResult.LineCount c : r.counts()) {
+            if (c == null || c.line() < 0 || c.steps() < 0) throw new TraceFormatException("bad count");
         }
         if (r.analysis() != null) r.analysis().validate();
         TraceValidator.validateEvents(r.events());

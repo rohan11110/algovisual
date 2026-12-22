@@ -256,11 +256,12 @@ export function play(trace: TraceEvent[], steps: Step[], index: number, analysis
           if (seen.has(`${id}:${i}`)) continue;
           seen.add(`${id}:${i}`);
           const v = state.heap.get(id)?.values[i];
-          if (v !== undefined) parts.push(`${nameOf(state, id)}[${i}] = ${inline(state, v)}`);
+          // A loop over s.toCharArray() reads an array no variable holds.
+          if (v !== undefined) parts.push(named(state, id) ? `${nameOf(state, id)}[${i}] = ${inline(state, v)}` : `${inline(state, v)} at position ${i}`);
         }
         if (parts.length === 0) break;
         const [id, i] = e.cells[0];
-        push('read', parts[0].slice(0, parts[0].indexOf(' = ')), `Reads ${parts.slice(0, 4).join(', ')}${parts.length > 4 ? ', …' : ''}`, {
+        push('read', named(state, id) ? `${nameOf(state, id)}[${i}]` : `position ${i}`, `Reads ${parts.slice(0, 4).join(', ')}${parts.length > 4 ? ', …' : ''}`, {
           object: id,
           slot: i,
           after: state.heap.get(id)?.values[i],

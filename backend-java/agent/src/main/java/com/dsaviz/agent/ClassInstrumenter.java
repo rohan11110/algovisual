@@ -16,7 +16,7 @@ final class ClassInstrumenter {
 
     private ClassInstrumenter() {}
 
-    static byte[] instrument(byte[] bytes, UserClasses userClasses) {
+    static byte[] instrument(byte[] bytes, UserClasses userClasses, boolean count) {
         ClassReader reader = new ClassReader(bytes);
         ClassNode cn = new ClassNode();
         reader.accept(cn, ClassReader.EXPAND_FRAMES);
@@ -27,7 +27,8 @@ final class ClassInstrumenter {
             if ((mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE | Opcodes.ACC_BRIDGE)) != 0) continue;
             if ((mn.access & Opcodes.ACC_SYNTHETIC) != 0 && !mn.name.startsWith("lambda$")) continue;
             if (mn.instructions.size() == 0) continue;
-            new MethodInstrumenter(cn.name, mn, userClasses).instrument();
+            if (count) Counter.instrument(mn);
+            else new MethodInstrumenter(cn.name, mn, userClasses).instrument();
         }
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         cn.accept(cw);

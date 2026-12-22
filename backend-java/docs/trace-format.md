@@ -1,4 +1,4 @@
-# Trace format, version 2
+# Trace format, version 4
 
 `GET /api/v1/runs/{id}` returns the run, and when it has finished, its `result`:
 
@@ -9,7 +9,7 @@
   "createdAt": "2026-12-08T12:01:44Z",
   "finishedAt": "2026-12-08T12:01:46Z",
   "result": {
-    "version": 2,
+    "version": 3,
     "status": "completed",
     "truncated": false,
     "limit": null,
@@ -21,7 +21,8 @@
     "events": [ ... ],
     "warnings": [],
     "timing": { "compileMs": 421, "runMs": 126 },
-    "analysis": { ... }
+    "analysis": { ... },
+    "counts": []
   }
 }
 ```
@@ -35,6 +36,7 @@
 | `compileErrors` | `[{ "line", "column", "message" }]` with `compile_error` |
 | `error` | With `runtime_error`: the uncaught exception `{ "type": "java.lang.ArithmeticException", "message": "/ by zero" }` |
 | `analysis` | What static analysis of the source found (see below), or `null` when the code did not compile or could not be analyzed |
+| `counts` | Only for a counting run (see below): `[{ "line", "steps" }]`. Otherwise empty. |
 | `stdout`, `stderr` | Process output, each capped at 64 KB (a warning says when it was cut) |
 
 ## Events
@@ -152,8 +154,27 @@ Each fact has a `kind`, a `line`, the source `text` it was read from, and `vars`
 | `halving` | The search range is halved | middle, low, high |
 | `swap` | Elements are moved within it | the indexes |
 | `compare` | Elements are compared | the indexes |
+| `window` | The size of a range that includes both ends is computed (`right - left + 1`), where `left` is moved along | first position, last position |
+| `characters` | A loop goes over `s.toCharArray()`; its reads appear as `reads` of an array no variable holds | the loop's variable |
+| `parentLink` | A variable moves to the entry at itself (`x = a[x]`, or a recursive call with `a[x]`) until it reaches a root | that variable, then `self` if a root holds itself or `negative` if it holds a negative number |
+| `childPair` | A cell is made from both its children: `2i` and `2i+1`, or `2i+1` and `2i+2` | the cell's index, then the position of the first node (`1` or `0`) |
+| `nodeRange` | A recursive method takes a node and the range it stands for, and splits both | method, node, low end, high end, then `closed`, or `open` if the high end is not part of the range |
+| `lowbit` | An index moves by its lowest set bit (`i += i & -i`) | the index, `up` or `down`, then the first position (`1` or `0`) |
+| `bits` | A number is used as a row of bits | `update` (changed by `&`, `\|`, `^`, `~`), `test`, `lastBit` (`n & 1`), `shift` or `operand`; then the variable that says which bit, or `""` |
 
-## Known limits of version 2
+For a `text`, `indexes` holds the variables used as positions in `charAt`, `substring`, `deleteCharAt`
+and similar calls. Reading a character of a string is not an event.
+
+## Counting runs
+
+`POST /api/v1/runs` with `"mode": "count"` runs the program in the same sandbox without recording
+events. It counts steps: a step is a line that runs, or a loop going round. `counts` gives them per line of
+`main`, for the code called from that line. A main method that calls a solution once per input size,
+each on its own line, measures all sizes in one run. Lines of `main` that did not finish are left out, so a
+run that fails, times out or reaches 20 million steps still reports the sizes before that. Work inside JDK
+calls (`Arrays.sort`, `substring`) is not counted.
+
+## Known limits of version 4
 
 - Loops and branches are not events. The frontend derives them from the order of `line` events and the
   line ranges in `analysis`. Whether a condition held is left open when its body is on the same line.

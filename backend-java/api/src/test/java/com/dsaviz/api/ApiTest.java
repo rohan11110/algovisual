@@ -77,7 +77,7 @@ class ApiTest {
         }
         assertEquals("completed", run.get("status").stringValue(), run.toString());
         JsonNode result = run.get("result");
-        assertEquals(2, result.get("version").intValue());
+        assertEquals(4, result.get("version").intValue());
         assertEquals("1 3\n", result.get("stdout").stringValue());
         JsonNode events = result.get("events");
         assertTrue(events.size() > 10);
@@ -107,7 +107,33 @@ class ApiTest {
     }
 
     @Test
+    void countsStepsInsteadOfRecordingThemWhenAsked() throws Exception {
+        String code = """
+                public class Main {
+                    static void f(int n) { while (n > 0) n--; }
+                    public static void main(String[] args) {
+                        f(20000);
+                    }
+                }
+                """;
+        String body = Json.MAPPER.writeValueAsString(java.util.Map.of("code", code, "stdin", "", "mode", "count"));
+        String id = Json.MAPPER.readTree(post("/runs", body).body()).get("id").stringValue();
+        JsonNode run = null;
+        for (int i = 0; i < 100; i++) {
+            run = Json.MAPPER.readTree(get("/runs/" + id).body());
+            if (run.get("status").stringValue().equals("completed")) break;
+            Thread.sleep(100);
+        }
+        assertEquals("completed", run.get("status").stringValue(), run.toString());
+        assertEquals(0, run.get("result").get("events").size());
+        JsonNode count = run.get("result").get("counts").get(0);
+        assertEquals(4, count.get("line").intValue());
+        assertTrue(count.get("steps").longValue() >= 20_000, count.toString());
+    }
+
+    @Test
     void badRequestsAreRejected() throws Exception {
+        assertEquals(400, post("/runs", "{\"code\":\"class A {}\",\"mode\":\"fast\"}").statusCode());
         assertEquals(400, post("/runs", "not json").statusCode());
         assertEquals(400, post("/runs", "{}").statusCode());
         assertEquals(400, post("/runs", json("   ", "")).statusCode());
