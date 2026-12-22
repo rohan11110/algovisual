@@ -14,6 +14,8 @@ mkdirSync(out, { recursive: true });
 // [sample, fraction of the way through the steps]
 const SHOTS = [
   ['BstInsert', 0.85],
+  ['MazeBfs', 0.6],
+  ['EditDistance', 0.6],
   ['LinkedListReverse', 0.7],
   ['GraphBfs', 0.6],
   ['MatrixSpiral', 0.3],
@@ -46,11 +48,16 @@ for (const [i, [name, at]] of SHOTS.entries()) {
     await page.keyboard.press('Home');
     for (let s = 0; s < target; s++) await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(150);
+    const view = (await page.textContent('.tab.on')).trim();
+    await page.screenshot({ path: join(out, `${String(i + 1).padStart(2, '0')}-${name}.png`) });
+    // The memory view of the same step.
+    await page.locator('.tab', { hasText: 'Memory' }).click();
+    await page.waitForTimeout(150);
     const arrows = await page.locator('svg.arrows path.edge').count();
     const nodes = await page.locator('.heap [data-node]').count();
-    console.log(`${name}: step ${target + 1}/${count}, ${nodes} objects, ${arrows} arrows`);
+    console.log(`${name}: step ${target + 1}/${count}, view ${view}; memory: ${nodes} objects, ${arrows} arrows`);
   }
-  await page.screenshot({ path: join(out, `${String(i + 1).padStart(2, '0')}-${name}.png`) });
+  await page.screenshot({ path: join(out, `${String(i + 1).padStart(2, '0')}-${name}${at === null ? '' : '-memory'}.png`) });
   if (at !== null) await page.click('text=Edit code');
 }
 

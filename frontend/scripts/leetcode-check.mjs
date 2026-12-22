@@ -42,7 +42,7 @@ for (const [i, [name, frac]] of [['TwoSum', 0.6], ['MaxDepthBinaryTree', 0.5], [
   await page.screenshot({ path: join(out, `${i + 1}a-${name}-start.png`) });
   await stepTo(frac);
   await page.screenshot({ path: join(out, `${i + 1}b-${name}.png`) });
-  console.log(`  output: ${JSON.stringify(await page.textContent('.output pre'))}, objects: ${await page.locator('.heap [data-node]').count()}`);
+  console.log(`  output: ${JSON.stringify(await page.textContent('.output pre'))}, view: ${(await page.textContent('.tab.on')).trim()}`);
   await page.click('text=Edit code');
   const editorText = await page.textContent('.cm-content');
   if (editorText.includes('Added by the visualizer')) fail(`${name}: driver still shown after Edit code`);

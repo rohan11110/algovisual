@@ -106,8 +106,10 @@ public class TrackerController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_request", "code is limited to 50 KB");
         }
         Instant now = clock.instant();
-        ProgressStore.Entry cur = store.get(user.id(), slug)
-                .orElse(new ProgressStore.Entry(slug, null, null, false, null, null, now));
+        return ProgressView.of(store.update(user.id(), slug, cur -> changed(cur, body, now)), true);
+    }
+
+    private static ProgressStore.Entry changed(ProgressStore.Entry cur, ProgressUpdate body, Instant now) {
         Instant solvedAt = cur.solvedAt();
         String source = cur.solvedSource();
         if (body.solved() != null) {
@@ -119,13 +121,11 @@ public class TrackerController {
                 source = null;
             }
         }
-        ProgressStore.Entry next = new ProgressStore.Entry(slug, solvedAt, source,
+        return new ProgressStore.Entry(cur.problem(), solvedAt, source,
                 body.revisit() != null ? body.revisit() : cur.revisit(),
                 body.note() != null ? blankToNull(body.note()) : cur.note(),
                 body.code() != null ? blankToNull(body.code()) : cur.code(),
                 now);
-        store.put(user.id(), next);
-        return ProgressView.of(next, true);
     }
 
     private Sheets.Placement placement(String slug) {

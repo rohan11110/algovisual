@@ -1,5 +1,6 @@
 package com.dsaviz.runner;
 
+import com.dsaviz.trace.CodeAnalysis;
 import com.dsaviz.trace.Limits;
 import com.dsaviz.trace.RunRequest;
 import com.dsaviz.trace.RunResult;
@@ -32,6 +33,9 @@ public final class TraceRunner {
 
     private static final Pattern UNCAUGHT =
             Pattern.compile("Exception in thread \"main\" ([\\w.$]+)(?::\\s?(.*))?");
+
+    /** For a counting run, which writes no events: enough to tell growth rates apart, done well within the time limit. */
+    static final int MAX_COUNTED_STEPS = 20_000_000;
 
     private final Path agentJar;
     private final Limits limits;
@@ -66,29 +70,30 @@ public final class TraceRunner {
         long compileMs = (System.nanoTime() - start) / 1_000_000;
         if (!compiled.ok()) {
             return result(RunStatus.COMPILE_ERROR, false, null, null, "", "", compiled.errors(), null,
-                    List.of(), List.of(), compileMs, 0);
+                    List.of(), List.of(), compileMs, 0, null, List.of());
         }
         String typeName = compiled.fileName().substring(0, compiled.fileName().length() - ".java".length());
         Optional<String> mainClass = MainClassFinder.find(classes, typeName);
         if (mainClass.isEmpty()) {
             return result(RunStatus.COMPILE_ERROR, false, null, null, "", "",
                     List.of(new CompileError(0, 0, "no main method found; declare static void main(String[] args)")),
-                    null, List.of(), List.of(), compileMs, 0);
+                    null, List.of(), List.of(), compileMs, 0, null, List.of());
         }
 
         Duration remaining = limits.wallClock().minusNanos(System.nanoTime() - start);
         if (remaining.isNegative() || remaining.isZero()) {
             return result(RunStatus.TIMEOUT, true, null, null, "", "", List.of(), null,
-                    List.of(), List.of(), compileMs, 0);
+                    List.of(), List.of(), compileMs, 0, null, List.of());
         }
 
         String agentArgs = "trace=" + trace.toAbsolutePath()
                 + ",classes=" + classes.toAbsolutePath()
-                + ",maxSteps=" + limits.maxLineSteps()
+                + ",maxSteps=" + (req.counts() ? MAX_COUNTED_STEPS : limits.maxLineSteps())
                 + ",maxDepth=" + limits.maxCallDepth()
                 + ",maxBytes=" + limits.maxTraceBytes()
                 + ",maxOutput=" + limits.maxOutputBytes()
-                + ",maxObjects=" + limits.maxObjects();
+                + ",maxObjects=" + limits.maxObjects()
+                + ",count=" + req.counts();
         List<String> cmd = List.of(
                 javaBin,
                 "-Xmx" + limits.heapMb() + "m",
@@ -116,7 +121,7 @@ public final class TraceRunner {
         } catch (TraceFormatException e) {
             return result(RunStatus.INTERNAL_ERROR, true, null, run.exitCode(), run.stdoutText(), run.stderrText(),
                     List.of(), new ErrorInfo("internal", "trace failed validation: " + e.getMessage()),
-                    List.of(), List.of(), compileMs, run.millis());
+                    List.of(), List.of(), compileMs, run.millis(), compiled.analysis(), List.of());
         }
 
         List<String> warnings = new ArrayList<>();
@@ -149,7 +154,7 @@ public final class TraceRunner {
         }
 
         return result(status, truncated, limit, exitCode, run.stdoutText(), run.stderrText(), List.of(), error,
-                parsed.events(), warnings, compileMs, run.millis());
+                parsed.events(), warnings, compileMs, run.millis(), compiled.analysis(), parsed.counts());
     }
 
     /** The uncaught exception that ended main, from the JVM's own report on stderr. */
@@ -182,9 +187,10 @@ public final class TraceRunner {
 
     private static RunResult result(RunStatus status, boolean truncated, String limit, Integer exitCode,
                                     String stdout, String stderr, List<CompileError> compileErrors, ErrorInfo error,
-                                    List<JsonNode> events, List<String> warnings, long compileMs, long runMs) {
+                                    List<JsonNode> events, List<String> warnings, long compileMs, long runMs,
+                                    CodeAnalysis analysis, List<RunResult.LineCount> counts) {
         return new RunResult(RunResult.FORMAT_VERSION, status.wire(), truncated, limit, exitCode, stdout, stderr,
-                compileErrors, error, events, warnings, new Timing(compileMs, runMs));
+                compileErrors, error, events, warnings, new Timing(compileMs, runMs), analysis, counts);
     }
 
     /** Deletes a work directory tree; used by the command-line entry point and tests. */

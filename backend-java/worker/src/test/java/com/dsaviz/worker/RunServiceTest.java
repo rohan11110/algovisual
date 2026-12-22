@@ -28,8 +28,8 @@ class RunServiceTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            RunResult r = new RunResult(1, "completed", false, null, 0, "hi\n", "", List.of(), null, List.of(),
-                    List.of(), new RunResult.Timing(1, 1));
+            RunResult r = new RunResult(RunResult.FORMAT_VERSION, "completed", false, null, 0, "hi\n", "", List.of(), null, List.of(),
+                    List.of(), new RunResult.Timing(1, 1), null, List.of());
             return new Output(Json.MAPPER.writeValueAsBytes(r), "", 0, false, 5);
         }
 

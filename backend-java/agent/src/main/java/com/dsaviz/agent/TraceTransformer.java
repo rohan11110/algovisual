@@ -2,15 +2,17 @@ package com.dsaviz.agent;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
-import java.util.Set;
 
 /** Instruments only classes compiled from the submission; JDK classes are never rewritten. */
 final class TraceTransformer implements ClassFileTransformer {
 
-    private final Set<String> userClasses;
+    private final UserClasses userClasses;
 
-    TraceTransformer(Set<String> userClasses) {
+    private final boolean count;
+
+    TraceTransformer(UserClasses userClasses, boolean count) {
         this.userClasses = userClasses;
+        this.count = count;
     }
 
     @Override
@@ -21,7 +23,7 @@ final class TraceTransformer implements ClassFileTransformer {
             return null;
         }
         try {
-            return ClassInstrumenter.instrument(classfileBuffer, userClasses);
+            return ClassInstrumenter.instrument(classfileBuffer, userClasses, count);
         } catch (Throwable t) {
             // Leave the class as it is; the run continues with fewer events for it.
             Probe.agentError("could not instrument " + className + ": " + t);

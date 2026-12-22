@@ -1,0 +1,11 @@
+# For the API only. Keep the sandbox's existing .dockerignore intact.
+**
+!pom.xml
+!agent/
+!api/
+!runner/
+!trace-model/
+!worker/
+**/target/
+**/.env*
+**/.DS_Store

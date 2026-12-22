@@ -23,8 +23,9 @@ const leetcodeInputs = import.meta.glob('./leetcode/examples/*.input', {
   eager: true,
 }) as Record<string, string>;
 
-const LEETCODE_ORDER = ['TwoSum', 'ReverseLinkedList', 'MaxDepthBinaryTree', 'NumberOfIslands', 'Subsets', 'ClimbingStairs',
-  'MergeIntervals', 'RotateArray', 'GroupAnagrams', 'LinkedListCycle', 'LowestCommonAncestor', 'LRUCache'];
+const LEETCODE_ORDER = ['TwoSum', 'LongestSubstring', 'ValidPalindrome', 'ReverseLinkedList', 'MaxDepthBinaryTree', 'NumberOfIslands', 'Subsets', 'ClimbingStairs',
+  'MergeIntervals', 'RotateArray', 'GroupAnagrams', 'LinkedListCycle', 'LowestCommonAncestor', 'LRUCache',
+  'RedundantConnection', 'RangeSumQuery', 'CountSmallerNumbers', 'SingleNumber'];
 
 export interface Sample {
   name: string;
@@ -37,11 +38,12 @@ export interface Sample {
 
 const GROUPS: [string, string[]][] = [
   ['Arrays', ['BubbleSort', 'BinarySearch', 'TwoPointerPairSum', 'ReverseArrayInPlace', 'MatrixSpiral', 'ArraysSortCopy']],
-  ['Linked structures', ['LinkedListReverse', 'LinkedQueue', 'ArrayStack']],
-  ['Trees and heaps', ['BstInsert', 'MinHeap', 'TrieWords', 'TopKPriorityQueue', 'UnionFind']],
-  ['Graphs', ['GraphBfs', 'GraphDfsRecursive']],
-  ['Recursion and DP', ['FibRecursive', 'FibMemo', 'MergeSort', 'QuickSort', 'NQueens', 'Permutations', 'Knapsack']],
-  ['Collections and strings', ['WordFrequency', 'TwoSumHashMap', 'DequeSlidingWindow', 'StringBuilderReverse']],
+  ['Linked structures', ['LinkedListReverse', 'DoublyLinked', 'LinkedQueue', 'ArrayStack']],
+  ['Trees and heaps', ['BstInsert', 'TreeDepth', 'MinHeap', 'TrieWords', 'TopKPriorityQueue', 'UnionFind']],
+  ['Graphs', ['GraphBfs', 'GraphDfsRecursive', 'CourseOrder', 'ShortestRoutes', 'FriendCircles']],
+  ['Grids', ['IslandsDfs', 'MazeBfs']],
+  ['Recursion and DP', ['FibRecursive', 'FibMemo', 'MergeSort', 'QuickSort', 'NQueens', 'Permutations', 'Knapsack', 'GridPathsDp', 'EditDistance']],
+  ['Collections and strings', ['WordFrequency', 'TwoSumHashMap', 'LruCache', 'BracketCheck', 'DequeSlidingWindow', 'StringBuilderReverse']],
   ['Java features', ['RecordsAndLambdas', 'EnumSwitch', 'ShapesInheritance', 'InnerClassCounter', 'StaticInitOrder',
     'FlexibleConstructor', 'CompactMain', 'NumericEdgeValues', 'SumStyles', 'ScannerSum', 'HelloWorld']],
   ['Errors and limits', ['ExceptionHandling', 'UncaughtException', 'CompileErrorSample', 'InfiniteLoop', 'DeepRecursion',

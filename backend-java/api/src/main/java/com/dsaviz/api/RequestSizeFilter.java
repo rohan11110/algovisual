@@ -20,16 +20,16 @@ public class RequestSizeFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        if ("POST".equals(req.getMethod())) {
-            long length = req.getContentLengthLong();
-            if (length < 0) {
-                reject(res, 411, "length_required", "send a Content-Length header");
-                return;
-            }
-            if (length > MAX_BODY_BYTES) {
-                reject(res, 413, "body_too_large", "request body is limited to " + MAX_BODY_BYTES / 1024 + " KB");
-                return;
-            }
+        long length = req.getContentLengthLong();
+        // Every method can carry a body. One without a length says so in Transfer-Encoding (chunked);
+        // a request with neither header has no body.
+        if (length < 0 && ("POST".equals(req.getMethod()) || req.getHeader("Transfer-Encoding") != null)) {
+            reject(res, 411, "length_required", "send a Content-Length header");
+            return;
+        }
+        if (length > MAX_BODY_BYTES) {
+            reject(res, 413, "body_too_large", "request body is limited to " + MAX_BODY_BYTES / 1024 + " KB");
+            return;
         }
         chain.doFilter(req, res);
     }

@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from './auth';
 import './site.css';
 
@@ -16,6 +16,14 @@ export function Logo() {
 export function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  // Signing in comes back to this page; the two forms hand on where they came from.
+  const back =
+    pathname === '/login' || pathname === '/signup'
+      ? search
+      : pathname === '/'
+        ? ''
+        : `?next=${encodeURIComponent(pathname + search)}`;
   return (
     <div className="site">
       <nav className="site-nav" aria-label="Main">
@@ -44,8 +52,8 @@ export function Layout() {
           </>
         ) : (
           <>
-            <NavLink to="/login">Sign in</NavLink>
-            <Link to="/signup" className="button primary small">
+            <NavLink to={`/login${back}`}>Sign in</NavLink>
+            <Link to={`/signup${back}`} className="button primary small">
               Sign up
             </Link>
           </>

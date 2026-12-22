@@ -1,13 +1,8 @@
 package com.dsaviz.agent;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.stream.Stream;
 
-/** Agent arguments: {@code trace=<file>,classes=<dir>,maxSteps=..,maxDepth=..,maxBytes=..,maxOutput=..,maxObjects=..}. */
+/** Agent arguments: {@code trace=<file>,classes=<dir>,maxSteps=..,maxDepth=..,maxBytes=..,maxOutput=..,maxObjects=..,count=..}. */
 final class AgentConfig {
     Path traceFile;
     Path classesDir;
@@ -16,6 +11,8 @@ final class AgentConfig {
     long maxBytes = 5L * 1024 * 1024;
     int maxOutput = 64 * 1024;
     int maxObjects = 100_000;
+    /** Count steps instead of recording events. */
+    boolean count;
 
     static AgentConfig parse(String args) {
         AgentConfig c = new AgentConfig();
@@ -33,6 +30,7 @@ final class AgentConfig {
                 case "maxBytes" -> c.maxBytes = Long.parseLong(v);
                 case "maxOutput" -> c.maxOutput = Integer.parseInt(v);
                 case "maxObjects" -> c.maxObjects = Integer.parseInt(v);
+                case "count" -> c.count = Boolean.parseBoolean(v);
                 default -> throw new IllegalArgumentException("unknown agent argument: " + k);
             }
         }
@@ -40,18 +38,5 @@ final class AgentConfig {
             throw new IllegalArgumentException("trace and classes are required");
         }
         return c;
-    }
-
-    /** Internal names (e.g. {@code Main$Node}) of every class compiled from the submission. */
-    Set<String> scanUserClasses() throws IOException {
-        Set<String> names = new HashSet<>();
-        try (Stream<Path> files = Files.walk(classesDir)) {
-            files.filter(p -> p.toString().endsWith(".class")).forEach(p -> {
-                String rel = classesDir.relativize(p).toString();
-                rel = rel.substring(0, rel.length() - ".class".length());
-                names.add(rel.replace(p.getFileSystem().getSeparator(), "/"));
-            });
-        }
-        return names;
     }
 }

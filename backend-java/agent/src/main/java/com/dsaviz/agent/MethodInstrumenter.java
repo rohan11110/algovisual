@@ -47,16 +47,33 @@ final class MethodInstrumenter implements Opcodes {
             "java/lang/Boolean", "java/lang/Byte", "java/lang/Short", "java/lang/Object",
             "java/io/PrintStream", "java/util/Objects", "java/lang/CharSequence");
 
+    /** Types whose calls are reported as named operations (push, poll, get, ...). */
+    private static final Set<String> COLLECTIONS = Set.of(
+            "java/util/Collection", "java/util/SequencedCollection", "java/util/List", "java/util/ArrayList",
+            "java/util/LinkedList", "java/util/Vector", "java/util/Stack", "java/util/Queue", "java/util/Deque",
+            "java/util/ArrayDeque", "java/util/PriorityQueue", "java/util/Map", "java/util/SequencedMap",
+            "java/util/HashMap", "java/util/LinkedHashMap", "java/util/SortedMap", "java/util/NavigableMap",
+            "java/util/TreeMap", "java/util/Set", "java/util/SequencedSet", "java/util/HashSet",
+            "java/util/LinkedHashSet", "java/util/SortedSet", "java/util/NavigableSet", "java/util/TreeSet",
+            "java/util/AbstractCollection", "java/util/AbstractList", "java/util/AbstractMap");
+
+    private static final Set<String> OPERATIONS = Set.of(
+            "add", "addFirst", "addLast", "addAll", "offer", "offerFirst", "offerLast", "push", "pop", "poll",
+            "pollFirst", "pollLast", "peek", "peekFirst", "peekLast", "element", "remove", "removeFirst",
+            "removeLast", "get", "getFirst", "getLast", "getOrDefault", "set", "put", "putIfAbsent", "merge",
+            "computeIfAbsent", "contains", "containsKey", "containsValue", "clear", "firstKey", "lastKey", "first",
+            "last", "floorKey", "ceilingKey");
+
     private final String owner;
     private final MethodNode mn;
-    private final Set<String> userClasses;
+    private final UserClasses userClasses;
     private final boolean isStatic;
     private final boolean isCtor;
     private final Map<AbstractInsnNode, Integer> pos = new IdentityHashMap<>();
     private int methodId;
     private int scratch;
 
-    MethodInstrumenter(String owner, MethodNode mn, Set<String> userClasses) {
+    MethodInstrumenter(String owner, MethodNode mn, UserClasses userClasses) {
         this.owner = owner;
         this.mn = mn;
         this.userClasses = userClasses;
@@ -127,10 +144,17 @@ final class MethodInstrumenter implements Opcodes {
                 case PUTSTATIC -> insns.insertBefore(n, staticProbe((FieldInsnNode) n));
                 case IASTORE, LASTORE, FASTORE, DASTORE, AASTORE, BASTORE, CASTORE, SASTORE ->
                         insns.insertBefore(n, arrayProbe(op));
+                case IALOAD, LALOAD, FALOAD, DALOAD, AALOAD, BALOAD, CALOAD, SALOAD -> {
+                    InsnList l = new InsnList();
+                    l.add(new InsnNode(DUP2));
+                    l.add(probe("arrayLoad", "(Ljava/lang/Object;I)V"));
+                    insns.insertBefore(n, l);
+                }
                 case INVOKEVIRTUAL, INVOKEINTERFACE, INVOKESTATIC, INVOKESPECIAL -> {
                     MethodInsnNode m = (MethodInsnNode) n;
+                    if (isOperation(m)) insns.insert(n, operationProbe(n, m));
                     if (isExit(m)) insns.insertBefore(n, probe("beforeExit", "()V"));
-                    if (!m.name.equals("<init>") && mayMutate(m.owner)) {
+                    if (!m.name.equals("<init>") && mayMutate(m)) {
                         InsnList l = new InsnList();
                         l.add(new InsnNode(ICONST_1));
                         l.add(new FieldInsnNode(PUTSTATIC, PROBE, "dirty", "Z"));
@@ -249,6 +273,48 @@ final class MethodInstrumenter implements Opcodes {
         return l;
     }
 
+    /**
+     * Saves the receiver and arguments of a collection call before it runs; returns the code that
+     * reports them, with the result, after it. Nothing can jump between the two.
+     */
+    private InsnList operationProbe(AbstractInsnNode call, MethodInsnNode m) {
+        Type[] args = Type.getArgumentTypes(m.desc);
+        int[] slots = new int[args.length];
+        int next = scratch + 1;
+        for (int i = 0; i < args.length; i++) {
+            slots[i] = next;
+            next += args[i].getSize();
+        }
+        InsnList before = new InsnList();
+        for (int i = args.length - 1; i >= 0; i--) before.add(new VarInsnNode(args[i].getOpcode(ISTORE), slots[i]));
+        before.add(new InsnNode(DUP));
+        before.add(new VarInsnNode(ASTORE, scratch));
+        for (int i = 0; i < args.length; i++) before.add(new VarInsnNode(args[i].getOpcode(ILOAD), slots[i]));
+        mn.instructions.insertBefore(call, before);
+
+        Type result = Type.getReturnType(m.desc);
+        InsnList after = new InsnList();
+        if (result.getSize() == 0) {
+            after.add(new InsnNode(ACONST_NULL));
+        } else {
+            after.add(new InsnNode(result.getSize() == 2 ? DUP2 : DUP));
+            box(after, result.getDescriptor().charAt(0));
+        }
+        after.add(new VarInsnNode(ALOAD, scratch));
+        after.add(push(args.length));
+        after.add(new TypeInsnNode(ANEWARRAY, "java/lang/Object"));
+        for (int i = 0; i < args.length; i++) {
+            after.add(new InsnNode(DUP));
+            after.add(push(i));
+            after.add(new VarInsnNode(args[i].getOpcode(ILOAD), slots[i]));
+            box(after, args[i].getDescriptor().charAt(0));
+            after.add(new InsnNode(AASTORE));
+        }
+        after.add(new LdcInsnNode(m.name));
+        after.add(probe("operation", "(Ljava/lang/Object;Ljava/lang/Object;[Ljava/lang/Object;Ljava/lang/String;)V"));
+        return after;
+    }
+
     private InsnList staticProbe(FieldInsnNode f) {
         Type t = Type.getType(f.desc);
         InsnList l = new InsnList();
@@ -316,8 +382,15 @@ final class MethodInstrumenter implements Opcodes {
                 || (m.owner.equals("java/lang/Runtime") && (m.name.equals("exit") || m.name.equals("halt")));
     }
 
-    private boolean mayMutate(String callOwner) {
-        return !userClasses.contains(callOwner) && !PURE_OWNERS.contains(callOwner) && !callOwner.startsWith("[");
+    private boolean isOperation(MethodInsnNode m) {
+        if (m.getOpcode() == INVOKESTATIC || !OPERATIONS.contains(m.name)) return false;
+        String supplier = userClasses.jdkSupplier(m.owner, m.name, m.desc);
+        return supplier != null && COLLECTIONS.contains(supplier);
+    }
+
+    private boolean mayMutate(MethodInsnNode m) {
+        String supplier = userClasses.jdkSupplier(m.owner, m.name, m.desc);
+        return supplier != null && !PURE_OWNERS.contains(supplier) && !supplier.startsWith("[");
     }
 
     /** The named local variable in {@code var} whose scope covers original position {@code p}. */

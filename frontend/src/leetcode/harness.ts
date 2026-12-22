@@ -36,6 +36,8 @@ export interface Program {
   source: string;
   /** The driver line that calls the user's code; the visualization starts there. */
   startLine: number;
+  /** The last line of the user's own code; what comes after it was added here. */
+  lastLine: number;
 }
 
 export class InputError extends Error {}
@@ -302,7 +304,10 @@ export function unsupported(h: Harness): string[] {
 
 /** A number keeps its text, so long values do not lose precision. */
 export class Num {
-  constructor(readonly raw: string) {}
+  readonly raw: string;
+  constructor(raw: string) {
+    this.raw = raw;
+  }
   get isInteger(): boolean {
     return /^-?\d+$/.test(this.raw);
   }
@@ -312,7 +317,10 @@ export type Value = null | boolean | string | Num | Value[];
 
 class Reader {
   i = 0;
-  constructor(readonly s: string) {}
+  readonly s: string;
+  constructor(s: string) {
+    this.s = s;
+  }
   skip() {
     while (this.i < this.s.length && /[\s,]/.test(this.s[this.i])) this.i++;
   }
@@ -400,7 +408,7 @@ export function parseInput(text: string): Arg[] {
 // ---------------------------------------------------------------------------------------------
 // Java expressions for values
 
-const show = (v: Value): string =>
+export const show = (v: Value): string =>
   v === null ? 'null' : v instanceof Num ? v.raw : Array.isArray(v) ? `[${v.map(show).join(',')}]` : JSON.stringify(v);
 
 const javaString = (s: string) => JSON.stringify(s);
@@ -585,8 +593,9 @@ const looksLikeDesign = (args: Arg[]) =>
   args[0].value.every((x) => typeof x === 'string') &&
   Array.isArray(args[1].value);
 
-function methodBody(h: Extract<Harness, { kind: 'method' }>, args: Arg[], needs: Needs): string[] {
-  const { method } = h;
+/** The value given for each parameter, by name where every value is named, otherwise in order; and LeetCode's "pos". */
+export function matchArgs(method: Method, given: Arg[]): { values: Value[]; pos?: Value } {
+  const args = [...given];
   const params = method.params;
   const names = new Set(params.map((p) => p.name));
   // LeetCode's linked-list cycle problems give "pos" next to the list; it is not a parameter.
@@ -607,8 +616,18 @@ function methodBody(h: Extract<Harness, { kind: 'method' }>, args: Arg[], needs:
     );
   }
   const byName = args.every((a) => a.name !== null && names.has(a.name)) && new Set(args.map((a) => a.name)).size === args.length;
-  const values = params.map((p, i) => (byName ? args.find((a) => a.name === p.name)!.value : args[i].value));
+  return { values: params.map((p, i) => (byName ? args.find((a) => a.name === p.name)!.value : args[i].value)), pos };
+}
 
+/** The driver's statements. `hoist` may move the building of an input elsewhere; it returns what to write instead. */
+function methodBody(
+  h: Extract<Harness, { kind: 'method' }>,
+  { values, pos }: ReturnType<typeof matchArgs>,
+  needs: Needs,
+  hoist = (_: Param, expr: string) => expr,
+): string[] {
+  const { method } = h;
+  const params = method.params;
   const taken = new Set(params.map((p) => p.name).concat(['args', 'tree', 'list', 'show', 'find']));
   const lines: string[] = [];
   // A tree node given as a plain value (LeetCode's lowest-common-ancestor problems) is the node
@@ -629,7 +648,7 @@ function methodBody(h: Extract<Harness, { kind: 'method' }>, args: Arg[], needs:
       needs.cycle = true;
       expr = expr.replace(/\)$/, `, ${pos.raw})`);
     }
-    lines.push(`${p.type} ${p.name} = ${expr};`);
+    lines.push(`${p.type} ${p.name} = ${hoist(p, expr)};`);
   });
 
   const argList = params.map((p) => p.name).join(', ');
@@ -705,7 +724,7 @@ function designBody(h: Extract<Harness, { kind: 'design' }>, args: Arg[], needs:
 
 /** The program to run: the code as written, plus a driver that calls it with these inputs. */
 export function buildProgram(code: string, h: Harness, inputText: string): Program {
-  if (h.kind === 'main') return { source: code, startLine: 0 };
+  if (h.kind === 'main') return { source: code, startLine: 0, lastLine: Infinity };
   if (h.kind === 'none') throw new InputError(h.reason);
   const args = parseInput(inputText);
   const needs: Needs = { tree: false, list: false, cycle: false, find: false };
@@ -713,12 +732,42 @@ export function buildProgram(code: string, h: Harness, inputText: string): Progr
   const body =
     h.kind === 'design' || designInput
       ? designBody({ kind: 'design', cls: h.kind === 'design' ? h.cls : ((args[0].value as string[])[0]), classes: h.classes }, args, needs)
-      : methodBody(h as Extract<Harness, { kind: 'method' }>, args, needs);
+      : methodBody(h as Extract<Harness, { kind: 'method' }>, matchArgs(h.method, args), needs);
 
+  const { source, marks, lastLine } = assemble(code, body, needs);
+  return { source, startLine: marks[0] ?? 0, lastLine };
+}
+
+export interface Measurement {
+  source: string;
+  /** The line of main that calls the code, for each input in order. */
+  callLines: number[];
+}
+
+/** A program that calls the method once per input, smallest first, each time on a new object and its own line. */
+export function buildMeasurement(code: string, h: Extract<Harness, { kind: 'method' }>, inputs: ReturnType<typeof matchArgs>[]): Measurement {
+  const needs: Needs = { tree: false, list: false, cycle: false, find: false };
+  // Inputs are built in methods of their own: main may not grow past Java's limit of 64 KB per method.
+  const builders: string[] = [];
+  const body = inputs.flatMap((input) => {
+    const lines = methodBody(h, input, needs, (p, expr) => {
+      if (expr.length < 100) return expr;
+      builders.push(`    static ${p.type} input${builders.length + 1}() { return ${expr}; }`);
+      return `input${builders.length}()`;
+    });
+    const call = lines.indexOf('\u0000');
+    return ['{', ...lines.slice(0, call + 2), '}'];
+  });
+  const { source, marks } = assemble(code, body, needs, builders);
+  return { source, callLines: marks };
+}
+
+/** The code as written, then a main method with these statements; '\u0000' marks the line after it. */
+function assemble(code: string, body: string[], needs: Needs, members: string[] = []): { source: string; marks: number[]; lastLine: number } {
   const src = blank(code);
   const declared = declaredTypes(src);
   const name = driverName(declared);
-  const helpers: string[] = [];
+  const helpers: string[] = [...members];
   if (needs.tree) helpers.push(TREE_HELPER);
   if (needs.list) helpers.push(LIST_HELPER);
   if (needs.cycle) helpers.push(CYCLE_HELPER);
@@ -733,18 +782,20 @@ export function buildProgram(code: string, h: Harness, inputText: string): Progr
   const lines = [head, '', `// ---- Added by the visualizer to run the code above with your input ----`];
   for (const d of defs) lines.push(d, '');
   lines.push(`class ${name} {`, '    public static void main(String[] args) {');
-  let startLine = 0;
+  const marks: number[] = [];
+  let count = lines.join('\n').split('\n').length;
   for (const l of body) {
     if (l === '\u0000') {
-      startLine = lines.join('\n').split('\n').length + 1;
+      marks.push(count + 1);
       continue;
     }
+    count += l.split('\n').length;
     lines.push(`        ${l}`);
   }
   lines.push('    }');
   for (const hp of helpers) lines.push('', hp);
   lines.push('}', '');
-  return { source: lines.join('\n'), startLine };
+  return { source: lines.join('\n'), marks, lastLine: head.split('\n').length };
 }
 
 // ---------------------------------------------------------------------------------------------

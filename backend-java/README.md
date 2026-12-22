@@ -25,7 +25,7 @@ client ──HTTP──▶ api ──▶ bounded queue ──▶ worker ──do
 | `worker/` | Bounded job queue, temporary result store, `DockerSandbox` (one fresh container per run), `LocalProcessSandbox` (dev only), validation of what the sandbox returns |
 | `api/` | Spring Boot REST API. Never executes user code. |
 | `docker/` | Sandbox image (`dsa-runner:latest`) |
-| `samples/programs/` | 47 test programs with expected results |
+| `samples/programs/` | 58 test programs with expected results |
 | `samples/hostile-sandbox/` | Escape and exhaustion attempts, run only inside the container |
 
 ## Prerequisites
@@ -43,16 +43,18 @@ scripts/build-image.sh         # builds the jars and the sandbox image dsa-runne
 mvn verify                     # all tests (use verify, not test: tests need the packaged agent jar)
 ```
 
-`mvn verify` runs 111 tests in under a minute:
+`mvn verify` runs 169 tests in about a minute. The main ones:
 
 | Test | Checks |
 |---|---|
-| `SamplesTest` (47) | Every sample through the full runner. Expected stdout/status were recorded on a **plain JVM** (`scripts/gen-expected.py`), so instrumentation must not change behaviour. Every trace must validate and replay strictly (each `old` value matches the replayed state) and its output events must rebuild stdout exactly. |
+| `SamplesTest` (58) | Every sample through the full runner. Expected stdout/status were recorded on a **plain JVM** (`scripts/gen-expected.py`), so instrumentation must not change behaviour. Every trace must validate and replay strictly (each `old` value matches the replayed state) and its output events must rebuild stdout exactly. |
 | `JdiReferenceTest` (26) | Line order and call depth match an independent JDI trace of the same program (step 3's criterion). |
-| `TraceShapeTest` (6) | The design's "early check": BST, linked-list reversal, BFS (ArrayList/ArrayDeque/HashSet), maps, nested lists, statics and tagged values can be drawn from the JSON alone. |
+| `SourceAnalyzerTest` (6) | One Java type gives different facts for different uses: an `int[][]` as a DP table, a grid, an adjacency matrix and a plain matrix. |
+| `TraceShapeTest` (9) | The design's "early check": BST, linked-list reversal, BFS (ArrayList/ArrayDeque/HashSet), maps, nested lists, statics and tagged values can be drawn from the JSON alone; collection operations and the cells a line read are recorded. |
 | `LimitsTest` (5) | Timeout with a partial trace, step limit, output cap, missing `main`, `-proc:none`. |
 | `DockerSandboxTest` (8) | In the real container: host files invisible, image read-only, no network, process and thread bombs stopped by the pids limit, memory exhaustion contained, no containers left behind. Skipped if Docker or the image is missing. |
-| `ResultValidatorTest` (8), `RunServiceTest` (4) | Forged or malformed sandbox output is rejected without being echoed; queue limits; local mode end to end. |
+| `ResultValidatorTest` (10), `RunServiceTest` (4) | Forged or malformed sandbox output is rejected without being echoed; queue limits; local mode end to end. |
+| `AccountSafetyTest` (4), `HttpTransportTest` (3), `TrackerApiTest` (8), `AccountApiTest` (9), `FetchersTest` (12) | Accounts, statistics and the tracker, including requests sent at the same moment, oversized bodies and platforms that stop answering. |
 | `ApiTest` (7) | HTTP submit → poll → full trace; 400/404/411/413/429 handling; local mode refuses non-loopback addresses. |
 
 ## Run the API
@@ -73,7 +75,7 @@ curl -s http://127.0.0.1:8080/api/v1/health
 
 | Endpoint | Responses |
 |---|---|
-| `POST /api/v1/runs` `{"code": "...", "stdin": "..."}` | 202 with id; 400 invalid; 411 no Content-Length; 413 too large; 429 queue full |
+| `POST /api/v1/runs` `{"code": "...", "stdin": "...", "mode": "trace"}` (`mode` is optional; `count` only counts steps) | 202 with id; 400 invalid; 411 no Content-Length; 413 too large; 429 queue full |
 | `GET /api/v1/runs/{id}` | 200; 404 (results expire after 15 minutes) |
 | `GET /api/v1/health` | 200 |
 
@@ -91,7 +93,7 @@ database instead.
 | Endpoint | What it does |
 |---|---|
 | `POST /api/v1/auth/register` `{email, username, displayName, password}` | 201 and a session cookie; 409 email or username taken |
-| `POST /api/v1/auth/login` `{login, password}` | login is an email or a username; 401 wrong; 429 after 10 failures in 15 min |
+| `POST /api/v1/auth/login` `{login, password}` | login is an email or a username; 401 wrong; 429 after 10 failures in 15 min, also when sent all at once |
 | `POST /api/v1/auth/logout` | 204, ends this session |
 | `GET /api/v1/auth/session` | 200 `{user}`, null when signed out |
 | `GET /api/v1/me`, `PATCH /api/v1/me` `{displayName}` | the signed-in user; 401 when signed out |
@@ -159,7 +161,7 @@ Read this before letting anyone else submit code.
 
 | Step | Status |
 |---|---|
-| 1. Modules, event model, samples | Done: 47 samples with expected results |
+| 1. Modules, event model, samples | Done: 58 samples with expected results |
 | 2. Runner: compile, run, capture | Done |
 | 3. Agent: line, call with parameters, return | Done; matches JDI on 26 programs |
 | 4. Agent: locals, objects, fields, arrays | Done; strict replay passes on all samples |
@@ -167,7 +169,27 @@ Read this before letting anyone else submit code.
 | 5. Exceptions, limits, truncation | Done |
 | 6. Container sandbox | Done with `runc`; gVisor untested (see above) |
 | 7. API, queue, worker | Done; a curl request returns a full trace |
-| 8. Collections, strings, lambdas, records | Partly: JDK collections, maps, StringBuilder, records, lambdas, enums, inner classes, Java 25 compact source and flexible constructors are covered by samples. Not yet: JavaParser labels for loops/conditions. |
+| 8. Collections, strings, lambdas, records | Partly: JDK collections, maps, StringBuilder, records, lambdas, enums, inner classes, Java 25 compact source and flexible constructors are covered by samples. Loops, conditions and the use of each variable are read from javac's own syntax tree (`SourceAnalyzer`), so no JavaParser dependency is needed. |
+| 9. Choosing a visualization | Done in the frontend; see below |
+
+## How a visualization is chosen
+
+Five parts, each replaceable on its own:
+
+| Part | Where |
+|---|---|
+| Java code parser | `runner/SourceAnalyzer`: facts about types, methods, variables, loops and branches |
+| Java execution instrumentation | `agent/`: the recorded trace |
+| Standard events | `frontend/src/engine/java/adapter.ts`: turns trace events into language-neutral ones (step, line, target, before, after, explanation) |
+| Classification | `frontend/src/engine/classify.ts`: combines the facts, how each object was really used, and the problem statement if one was pasted; gives a confidence and reasons |
+| Renderers | `frontend/src/renderers/registry.tsx`: draw models from `engine/models.ts`, and know nothing about Java |
+
+Below 55% confidence the memory view (stack and objects) is shown instead. Another language would need
+its own analyzer, tracer and adapter; the rest stays. After changing the agent or the runner, rebuild
+the sandbox image with `scripts/build-image.sh`: the API rejects results in an older format.
+
+`frontend/src/engine/classify.test.ts` lists the expected choice for 61 recorded programs. Regenerate
+the recordings with `npm run fixtures` in `frontend/` after `mvn package`.
 
 ## Findings while building
 
@@ -193,5 +215,5 @@ These change or sharpen the design document:
 1. Run `DockerSandboxTest` on Linux with gVisor (`runsc`); then consider a pool of pre-started containers.
 2. Split `api` and `worker` into separate processes; add Redis for the queue when there is a second server.
 3. Authentication and per-client rate limits before public use.
-4. Step 8 remainder: JavaParser labels; more samples written in several styles.
+4. More samples written in several styles.
 5. Cache results by hash of code, input and tracer version (skip nondeterministic programs).

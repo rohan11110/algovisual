@@ -12,9 +12,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -164,5 +169,44 @@ class TrackerApiTest {
         assertEquals("mine", e.get("note").stringValue());
         assertTrue(e.get("revisit").asBoolean());
         assertTrue(e.get("code").isNull());
+    }
+
+    /** Sends all the changes to one problem at the same moment. */
+    private void atOnce(ExecutorService pool, String slug, String me, List<Map<String, Object>> changes) throws Exception {
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<Integer>> sent = changes.stream().map(c -> pool.submit(() -> {
+            go.await();
+            return send("PUT", "/me/progress/" + slug, c, me).status();
+        })).toList();
+        go.countDown();
+        for (Future<Integer> f : sent) assertEquals(200, f.get());
+    }
+
+    @Test
+    void changesSentAtOnceAreAllKept() throws Exception {
+        String me = signUp();
+        List<String> slugs = sheets.sheet("core").orElseThrow().sections().stream()
+                .flatMap(s -> s.problems().stream()).map(Sheets.Problem::slug).limit(40).toList();
+        try (ExecutorService pool = Executors.newFixedThreadPool(4)) {
+            for (String slug : slugs) {
+                atOnce(pool, slug, me, List.of(Map.of("solved", true), Map.of("revisit", true), Map.of("note", "mine"), Map.of("code", "class A {}")));
+                JsonNode e = send("GET", "/me/progress/" + slug, null, me).body();
+                assertTrue(e.get("solved").asBoolean(), slug);
+                assertTrue(e.get("revisit").asBoolean(), slug);
+                assertEquals("mine", e.get("note").asString(), slug);
+                assertEquals("class A {}", e.get("code").asString(), slug);
+                // Clearing everything at once removes the entry, whatever the order; one that stays is kept.
+                atOnce(pool, slug, me, List.of(Map.of("solved", false), Map.of("revisit", false), Map.of("note", "kept"), Map.of("code", "")));
+                e = send("GET", "/me/progress/" + slug, null, me).body();
+                assertFalse(e.get("solved").asBoolean(), slug);
+                assertFalse(e.get("revisit").asBoolean(), slug);
+                assertEquals("kept", e.get("note").asString(), slug);
+                // Deleting the entry while something new is written to it.
+                atOnce(pool, slug, me, List.of(Map.of("note", ""), Map.of("solved", true)));
+                e = send("GET", "/me/progress/" + slug, null, me).body();
+                assertTrue(e.get("solved").asBoolean(), slug);
+                assertTrue(e.get("note").isNull(), slug);
+            }
+        }
     }
 }

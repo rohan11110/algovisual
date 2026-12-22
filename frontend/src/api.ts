@@ -27,11 +27,11 @@ async function errorFrom(res: Response): Promise<ApiError> {
   }
 }
 
-export async function submitRun(code: string, stdin: string, signal?: AbortSignal): Promise<string> {
+export async function submitRun(code: string, stdin: string, signal?: AbortSignal, mode: 'trace' | 'count' = 'trace'): Promise<string> {
   const res = await fetch('/api/v1/runs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code, stdin }),
+    body: JSON.stringify({ code, stdin, mode }),
     signal,
   });
   if (res.status !== 202) throw await errorFrom(res);
@@ -50,8 +50,9 @@ export async function runAndWait(
   stdin: string,
   onStatus: (s: RunStatus) => void,
   signal?: AbortSignal,
+  mode: 'trace' | 'count' = 'trace',
 ): Promise<RunView> {
-  const id = await submitRun(code, stdin, signal);
+  const id = await submitRun(code, stdin, signal, mode);
   onStatus('queued');
   let delay = 250;
   for (let attempt = 0; attempt < 240; attempt++) {

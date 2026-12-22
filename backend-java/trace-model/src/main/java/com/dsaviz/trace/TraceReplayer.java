@@ -91,15 +91,13 @@ public final class TraceReplayer {
                 String id = text(e, "id");
                 if (strict && heap.containsKey(id)) fail(e, "object " + id + " created twice");
                 HeapObject o = new HeapObject(id, text(e, "kind"), text(e, "class"));
+                if (e.has("fields")) {
+                    for (Map.Entry<String, JsonNode> p : e.get("fields").properties()) o.fields.put(p.getKey(), p.getValue());
+                }
                 switch (o.kind) {
                     case "array" -> {
                         o.length = e.get("length").intValue();
                         e.get("values").forEach(o.values::add);
-                    }
-                    case "object" -> {
-                        for (Map.Entry<String, JsonNode> p : e.get("fields").properties()) {
-                            o.fields.put(p.getKey(), p.getValue());
-                        }
                     }
                     case "map" -> e.get("entries").forEach(o.values::add);
                     case "text" -> o.text = text(e, "value");
@@ -142,7 +140,7 @@ public final class TraceReplayer {
                 o.text = text(e, "value");
             }
             case "output" -> output.append(text(e, "text"));
-            case "exception" -> { }
+            case "exception", "op", "reads" -> { } // these describe what happened; they change nothing
             default -> fail(e, "unknown type");
         }
         applied++;

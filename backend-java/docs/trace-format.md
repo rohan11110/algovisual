@@ -1,4 +1,4 @@
-# Trace format, version 1
+# Trace format, version 4
 
 `GET /api/v1/runs/{id}` returns the run, and when it has finished, its `result`:
 
@@ -9,7 +9,7 @@
   "createdAt": "2026-12-08T12:01:44Z",
   "finishedAt": "2026-12-08T12:01:46Z",
   "result": {
-    "version": 1,
+    "version": 3,
     "status": "completed",
     "truncated": false,
     "limit": null,
@@ -20,7 +20,9 @@
     "error": null,
     "events": [ ... ],
     "warnings": [],
-    "timing": { "compileMs": 421, "runMs": 126 }
+    "timing": { "compileMs": 421, "runMs": 126 },
+    "analysis": { ... },
+    "counts": []
   }
 }
 ```
@@ -33,6 +35,8 @@
 | `exitCode` | Program exit code. A non-zero code from `System.exit` still gives `completed`. `null` if killed. |
 | `compileErrors` | `[{ "line", "column", "message" }]` with `compile_error` |
 | `error` | With `runtime_error`: the uncaught exception `{ "type": "java.lang.ArithmeticException", "message": "/ by zero" }` |
+| `analysis` | What static analysis of the source found (see below), or `null` when the code did not compile or could not be analyzed |
+| `counts` | Only for a counting run (see below): `[{ "line", "steps" }]`. Otherwise empty. |
 | `stdout`, `stderr` | Process output, each capped at 64 KB (a warning says when it was cut) |
 
 ## Events
@@ -57,6 +61,8 @@ at every step; every change carries the `old` value as well, so a client can als
 | `staticWrite` | `class`, `field`, `old`, `value` | A static field changed. |
 | `collectionChange` | `id`, `old`, `value` | A JDK collection's contents changed; both are full content lists (map entries as `[key, value]` pairs). |
 | `textChange` | `id`, `old`, `value` | A `StringBuilder`/`StringBuffer` changed. |
+| `op` | `id`, `method`, `args`, `result` | User code called a method of a JDK collection (`push`, `poll`, `get`, `containsKey`, ...). If it changed the contents, the `collectionChange` comes immediately before it. |
+| `reads` | `cells`: `[[id, index], ...]` | Array elements the line read, in order. Comes before the write or call that used them. |
 | `output` | `text` | Text the program printed to stdout, in order with the other events. |
 
 `frame` ids look like `f12`; object ids like `o7`. Ids are never reused within a run.
@@ -74,11 +80,13 @@ later in the same group (this is how cycles and long linked lists are sent witho
 | `list`, `set`, `deque`, `queue`, `collection` | `size`, `values` (iteration order, first 1,000) |
 | `map` | `size`, `entries`: `[[key, value], ...]` |
 | `text` | `value` (StringBuilder/StringBuffer contents) |
+| any collection or map kind | also `fields`, for a user class that extends a JDK collection |
 | `lambda` | `class` only |
 | `opaque` | `class` only: other JDK objects (Scanner, Random, exceptions, ...) |
 
 The backend never declares something a tree, list or graph: two reference fields might be a tree
-or a doubly linked list. That choice belongs to the frontend (a generic graph with a user override).
+or a doubly linked list. It reports facts; the frontend decides which picture fits
+(`frontend/src/engine/classify.ts`) and offers the memory view when it is not sure.
 
 ### Values
 
@@ -115,7 +123,61 @@ or a doubly linked list. That choice belongs to the frontend (a generic graph wi
 
 `com.dsaviz.trace.TraceReplayer` is a reference implementation of replaying a trace.
 
-## Known limits of version 1
+## Analysis
+
+Read from the compiler's syntax tree, after type checking and before the program runs. It describes
+what the code does with each variable, and never names a picture. Names match the trace: a method is
+`Main.solve`, a nested class `Main$Node`.
+
+| Part | Fields |
+|---|---|
+| `types` | `name`, `line`, `fields`: `[{name, type, link}]`. `link` is `one` when the field refers to its own class, `many` for an array or collection of it, else `null`. |
+| `methods` | `name`, `startLine`, `endLine`, `params`, `selfCalls` (places that call the method itself), `callInLoop`, `mutual` (recursion through other methods) |
+| `variables` | `scope` (method, or class for a field), `name`, `type`, `shape`, `line`, `indexes` (per dimension, the integer variables used to index it), `facts` |
+| `loops` | `kind`, `startLine`, `endLine`, `bodyLine` (first line of the body), `text` |
+| `branches` | `line`, `text`, `thenStart`, `thenEnd`, `elseStart`, `elseEnd` (0 without an `else`) |
+
+`shape`: `scalar`, `text`, `array`, `array2d`, `arrayNd`, `list`, `nestedList`, `linkedList`, `stack`,
+`queue`, `deque`, `heap`, `map`, `set`, `node`, `object`.
+
+Each fact has a `kind`, a `line`, the source `text` it was read from, and `vars`:
+
+| Fact | Meaning | `vars` |
+|---|---|---|
+| `recurrence` | A cell is computed from other cells of the same array | the written cell's indexes |
+| `memo` | A cell stores the result of a recursive call | the written cell's indexes |
+| `neighbours` | Cells next to the current one are visited | row and column variable, or empty |
+| `adjacency` | Looking up one node gives the next nodes | current node, next node, then `matrix`, or the position of the node in an entry such as `[node, weight]`, or `""`; then the collections nodes wait in |
+| `edgeList` | Pairs from it are added to an adjacency structure | that structure |
+| `visited` | Marks nodes or cells as seen | the node |
+| `heapIndex` | Indexed by `2i+1` or `(i-1)/2` | `child` or `parent` |
+| `halving` | The search range is halved | middle, low, high |
+| `swap` | Elements are moved within it | the indexes |
+| `compare` | Elements are compared | the indexes |
+| `window` | The size of a range that includes both ends is computed (`right - left + 1`), where `left` is moved along | first position, last position |
+| `characters` | A loop goes over `s.toCharArray()`; its reads appear as `reads` of an array no variable holds | the loop's variable |
+| `parentLink` | A variable moves to the entry at itself (`x = a[x]`, or a recursive call with `a[x]`) until it reaches a root | that variable, then `self` if a root holds itself or `negative` if it holds a negative number |
+| `childPair` | A cell is made from both its children: `2i` and `2i+1`, or `2i+1` and `2i+2` | the cell's index, then the position of the first node (`1` or `0`) |
+| `nodeRange` | A recursive method takes a node and the range it stands for, and splits both | method, node, low end, high end, then `closed`, or `open` if the high end is not part of the range |
+| `lowbit` | An index moves by its lowest set bit (`i += i & -i`) | the index, `up` or `down`, then the first position (`1` or `0`) |
+| `bits` | A number is used as a row of bits | `update` (changed by `&`, `\|`, `^`, `~`), `test`, `lastBit` (`n & 1`), `shift` or `operand`; then the variable that says which bit, or `""` |
+
+For a `text`, `indexes` holds the variables used as positions in `charAt`, `substring`, `deleteCharAt`
+and similar calls. Reading a character of a string is not an event.
+
+## Counting runs
+
+`POST /api/v1/runs` with `"mode": "count"` runs the program in the same sandbox without recording
+events. It counts steps: a step is a line that runs, or a loop going round. `counts` gives them per line of
+`main`, for the code called from that line. A main method that calls a solution once per input size,
+each on its own line, measures all sizes in one run. Lines of `main` that did not finish are left out, so a
+run that fails, times out or reaches 20 million steps still reports the sizes before that. Work inside JDK
+calls (`Arrays.sort`, `substring`) is not counted.
+
+## Known limits of version 4
+
+- Loops and branches are not events. The frontend derives them from the order of `line` events and the
+  line ranges in `analysis`. Whether a condition held is left open when its body is on the same line.
 
 - Only the main thread is recorded; programs are assumed single-threaded.
 - Changes made inside JDK code are seen at the next step, not at the exact moment.
